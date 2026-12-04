@@ -35,10 +35,10 @@ The first command should list the commits for that decision. The second should s
 
 | | |
 |---|---|
-| Stack you built in | |
-| Interface (API, CLI, UI, other) | |
-| Coding agent(s) and model(s) | |
-| LLM used in the agent feature | |
+| Stack you built in | TypeScript (Node.js) |
+| Interface (API, CLI, UI, other) | API + simple web page |
+| Coding agent(s) and model(s) | Claude Code (VS Code extension), Claude Opus 5.5 |
+| LLM used in the agent feature | Anthropic Claude, through the Vercel AI SDK (model not chosen yet) |
 | Extensions built, if any | |
 
 ## Decisions
@@ -59,21 +59,41 @@ Copy the block below once per decision.
 
 ---
 
-### Example
+### D1. Web framework: Fastify
 
-*Delete this example before you submit.*
+- **When:** day 2
+- **Area:** architecture
+- **Context:** the API needs typed, validated requests and responses, logging, and tests that don't need a running server.
+- **Options considered:** Fastify; Express; Hono.
+- **Choice:** Fastify with the Zod type provider. `buildApp()` builds the app without listening, and a small entry point calls `listen()` (on `PORT`, default 3000), so tests can send requests with `app.inject()`.
+- **Why:** Zod schemas give typed routes, logging is built in, and `inject()` runs requests in-process, so tests need no port and no start-up wait. Trade-off: `inject()` skips the network layer, so tests don't cover `listen()` or `PORT` handling; the agent checked those once against the real server.
+- **Agent's role:** I asked the agent to set up Fastify with the Zod type provider, split `buildApp()` from the server entry point, and test `/health` with `inject()`. The agent wrote the code and checked `/health` once against the real server. TODO(Sarah): add how you chose between the options and how you steered the agent, if you did.
+- **Commits:**
+- **Looking back:**
 
-### D1. Use one shared formatter config instead of editor defaults
+### D2. Database: SQLite + Drizzle
 
-- **When:** day 1
-- **Area:** tooling
-- **Context:** files written by the agent and by me were formatted differently, which made diffs noisy.
-- **Options considered:** rely on editor defaults; add a formatter with a config file in the repo.
-- **Choice:** a formatter with a config file, run before every commit.
-- **Why:** clean diffs make the agent's changes easier to review. Trade-off: one extra setup step.
-- **Agent's role:** I asked the agent to add the config and reformat the repo, then checked that only whitespace changed.
-- **Commits:** `a1b2c3d`, `e4f5a6b`
-- **Looking back:** same choice. I'd set it up before the first commit next time.
+- **When:** day 2
+- **Area:** data
+- **Context:** the app needs to store and query the skills data, and judges must be able to run it with no setup.
+- **Options considered:** SQLite with Drizzle; PostgreSQL; JSON files.
+- **Choice:** SQLite (through better-sqlite3) with Drizzle ORM.
+- **Why:** unlike PostgreSQL, SQLite needs no database server, so judges can run the app straight away. Unlike JSON files, Drizzle gives typed queries. Trade-off: SQLite allows one writer at a time, which is fine for a demo but not for running several app instances.
+- **Agent's role:** I gave the agent the options and my choice to log. There is no database code yet. TODO(Sarah): add how you chose between the options and how you steered the agent, if you did.
+- **Commits:**
+- **Looking back:**
+
+### D3. Interface: API + small web page
+
+- **When:** day 2
+- **Area:** interface
+- **Context:** the demo video needs something clear to show on screen, but the app's logic should stay usable and testable without a UI.
+- **Options considered:** API only; CLI; API plus a small web page.
+- **Choice:** the API, plus a small web page that uses it.
+- **Why:** the video needs a clear screen, and the API stays the core, so the logic and its tests live behind it. Trade-off: the page is extra code to build and keep working.
+- **Agent's role:** I gave the agent the options and my choice to log. There is no web page yet. TODO(Sarah): add how you chose between the options and how you steered the agent, if you did.
+- **Commits:**
+- **Looking back:**
 
 ## Anything else
 
