@@ -1,0 +1,23 @@
+{
+  "defaultHoursPerLevel": 8,
+  "overrides": [
+    { "skillId": 385, "skillName": "Machine Learning", "hoursPerLevel": 20 },
+    { "skillId": 88, "skillName": "Kubernetes", "hoursPerLevel": 15 },
+    { "skillId": 17, "skillName": "AWS", "hoursPerLevel": 14 },
+    { "skillId": 103, "skillName": "Azure", "hoursPerLevel": 14 },
+    { "skillId": 133, "skillName": "Google Cloud", "hoursPerLevel": 14 },
+    { "skillId": 179, "skillName": "Data Engineering", "hoursPerLevel": 14 },
+    { "skillId": 90, "skillName": "C++", "hoursPerLevel": 14 },
+    { "skillId": 1574, "skillName": "AI Engineering", "hoursPerLevel": 12 },
+    { "skillId": 71, "skillName": "Microservices", "hoursPerLevel": 12 },
+    { "skillId": 233, "skillName": "Git", "hoursPerLevel": 4 },
+    { "skillId": 21, "skillName": "HTML", "hoursPerLevel": 4 },
+    { "skillId": 129, "skillName": "Tailwind", "hoursPerLevel": 4 },
+    { "skillId": 24, "skillName": "Bootstrap", "hoursPerLevel": 4 },
+    { "skillId": 74, "skillName": "Postman", "hoursPerLevel": 3 },
+    { "skillId": 1203, "skillName": "JWT", "hoursPerLevel": 3 },
+    { "skillId": 1159, "skillName": "Vite", "hoursPerLevel": 3 },
+    { "skillId": 225, "skillName": "Jira", "hoursPerLevel": 3 },
+    { "skillId": 256, "skillName": "JSON", "hoursPerLevel": 2 }
+  ]
+}

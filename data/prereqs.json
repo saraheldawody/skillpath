@@ -1,0 +1,23 @@
+[
+  { "before": 13, "beforeName": "Docker", "after": 88, "afterName": "Kubernetes" },
+  { "before": 204, "beforeName": "Linux", "after": 13, "afterName": "Docker" },
+  { "before": 204, "beforeName": "Linux", "after": 97, "afterName": "Bash" },
+  { "before": 233, "beforeName": "Git", "after": 1183, "afterName": "GitHub Actions" },
+  { "before": 233, "beforeName": "Git", "after": 1285, "afterName": "GitLab" },
+  { "before": 21, "beforeName": "HTML", "after": 22, "afterName": "CSS" },
+  { "before": 21, "beforeName": "HTML", "after": 9, "afterName": "React.js" },
+  { "before": 26, "beforeName": "TypeScript", "after": 163, "afterName": "Nest.js" },
+  { "before": 9, "beforeName": "React.js", "after": 113, "afterName": "Next.js" },
+  { "before": 9, "beforeName": "React.js", "after": 41, "afterName": "React Native" },
+  { "before": 92, "beforeName": "SQL", "after": 179, "afterName": "Data Engineering" },
+  { "before": 75, "beforeName": "Python", "after": 179, "afterName": "Data Engineering" },
+  { "before": 167, "beforeName": "NumPy", "after": 173, "afterName": "Pandas" },
+  { "before": 173, "beforeName": "Pandas", "after": 385, "afterName": "Machine Learning" },
+  { "before": 559, "beforeName": "Prompt Engineering", "after": 1319, "afterName": "RAG" },
+  { "before": 558, "beforeName": "OpenAI API", "after": 612, "afterName": "LangChain" },
+  { "before": 377, "beforeName": "REST API", "after": 70, "afterName": "GraphQL" },
+  { "before": 377, "beforeName": "REST API", "after": 71, "afterName": "Microservices" },
+  { "before": 13, "beforeName": "Docker", "after": 71, "afterName": "Microservices" },
+  { "before": 17, "beforeName": "AWS", "after": 152, "afterName": "Terraform" },
+  { "before": 231, "beforeName": "Agile", "after": 232, "afterName": "Scrum" }
+]

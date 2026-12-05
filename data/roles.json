@@ -1,0 +1,118 @@
+[
+  {
+    "id": "backend-ts",
+    "name": "Backend Engineer (TypeScript)",
+    "skills": [
+      { "skillId": 26, "skillName": "TypeScript", "level": 4 },
+      { "skillId": 33, "skillName": "Node.js", "level": 4 },
+      { "skillId": 163, "skillName": "Nest.js", "level": 3 },
+      { "skillId": 14, "skillName": "PostgreSQL", "level": 3 },
+      { "skillId": 377, "skillName": "REST API", "level": 3 },
+      { "skillId": 452, "skillName": "Jest", "level": 3 },
+      { "skillId": 233, "skillName": "Git", "level": 3 },
+      { "skillId": 19, "skillName": "Redis", "level": 2 },
+      { "skillId": 13, "skillName": "Docker", "level": 2 }
+    ]
+  },
+  {
+    "id": "frontend-react",
+    "name": "Frontend Engineer (React)",
+    "skills": [
+      { "skillId": 7, "skillName": "JavaScript", "level": 4 },
+      { "skillId": 9, "skillName": "React.js", "level": 4 },
+      { "skillId": 26, "skillName": "TypeScript", "level": 3 },
+      { "skillId": 21, "skillName": "HTML", "level": 3 },
+      { "skillId": 22, "skillName": "CSS", "level": 3 },
+      { "skillId": 113, "skillName": "Next.js", "level": 3 },
+      { "skillId": 233, "skillName": "Git", "level": 3 },
+      { "skillId": 129, "skillName": "Tailwind", "level": 2 },
+      { "skillId": 452, "skillName": "Jest", "level": 2 }
+    ]
+  },
+  {
+    "id": "devops",
+    "name": "DevOps Engineer",
+    "skills": [
+      { "skillId": 204, "skillName": "Linux", "level": 4 },
+      { "skillId": 13, "skillName": "Docker", "level": 4 },
+      { "skillId": 88, "skillName": "Kubernetes", "level": 3 },
+      { "skillId": 152, "skillName": "Terraform", "level": 3 },
+      { "skillId": 17, "skillName": "AWS", "level": 3 },
+      { "skillId": 1183, "skillName": "GitHub Actions", "level": 3 },
+      { "skillId": 97, "skillName": "Bash", "level": 3 },
+      { "skillId": 233, "skillName": "Git", "level": 3 },
+      { "skillId": 134, "skillName": "Grafana", "level": 2 }
+    ]
+  },
+  {
+    "id": "data-engineer",
+    "name": "Data Engineer",
+    "skills": [
+      { "skillId": 75, "skillName": "Python", "level": 4 },
+      { "skillId": 92, "skillName": "SQL", "level": 4 },
+      { "skillId": 179, "skillName": "Data Engineering", "level": 3 },
+      { "skillId": 14, "skillName": "PostgreSQL", "level": 3 },
+      { "skillId": 173, "skillName": "Pandas", "level": 3 },
+      { "skillId": 96, "skillName": "AWS S3", "level": 2 },
+      { "skillId": 13, "skillName": "Docker", "level": 2 },
+      { "skillId": 233, "skillName": "Git", "level": 2 }
+    ]
+  },
+  {
+    "id": "ai-engineer",
+    "name": "AI Engineer",
+    "skills": [
+      { "skillId": 75, "skillName": "Python", "level": 4 },
+      { "skillId": 1574, "skillName": "AI Engineering", "level": 3 },
+      { "skillId": 558, "skillName": "OpenAI API", "level": 3 },
+      { "skillId": 612, "skillName": "LangChain", "level": 3 },
+      { "skillId": 1319, "skillName": "RAG", "level": 3 },
+      { "skillId": 559, "skillName": "Prompt Engineering", "level": 3 },
+      { "skillId": 385, "skillName": "Machine Learning", "level": 2 },
+      { "skillId": 430, "skillName": "FastAPI", "level": 2 },
+      { "skillId": 233, "skillName": "Git", "level": 2 }
+    ]
+  },
+  {
+    "id": "mobile-flutter",
+    "name": "Mobile Engineer (Flutter)",
+    "skills": [
+      { "skillId": 186, "skillName": "Dart", "level": 4 },
+      { "skillId": 42, "skillName": "Flutter", "level": 4 },
+      { "skillId": 139, "skillName": "Firebase", "level": 3 },
+      { "skillId": 377, "skillName": "REST API", "level": 3 },
+      { "skillId": 233, "skillName": "Git", "level": 3 },
+      { "skillId": 110, "skillName": "Android", "level": 2 },
+      { "skillId": 111, "skillName": "iOS", "level": 2 },
+      { "skillId": 118, "skillName": "Figma", "level": 2 }
+    ]
+  },
+  {
+    "id": "backend-java-spring",
+    "name": "Backend Engineer (Java Spring)",
+    "skills": [
+      { "skillId": 56, "skillName": "Java", "level": 4 },
+      { "skillId": 80, "skillName": "Spring Boot", "level": 4 },
+      { "skillId": 14, "skillName": "PostgreSQL", "level": 3 },
+      { "skillId": 377, "skillName": "REST API", "level": 3 },
+      { "skillId": 71, "skillName": "Microservices", "level": 3 },
+      { "skillId": 233, "skillName": "Git", "level": 3 },
+      { "skillId": 13, "skillName": "Docker", "level": 2 },
+      { "skillId": 74, "skillName": "Postman", "level": 2 }
+    ]
+  },
+  {
+    "id": "backend-python-fastapi",
+    "name": "Backend Engineer (Python FastAPI)",
+    "skills": [
+      { "skillId": 75, "skillName": "Python", "level": 4 },
+      { "skillId": 430, "skillName": "FastAPI", "level": 4 },
+      { "skillId": 14, "skillName": "PostgreSQL", "level": 3 },
+      { "skillId": 377, "skillName": "REST API", "level": 3 },
+      { "skillId": 233, "skillName": "Git", "level": 3 },
+      { "skillId": 19, "skillName": "Redis", "level": 2 },
+      { "skillId": 13, "skillName": "Docker", "level": 2 },
+      { "skillId": 74, "skillName": "Postman", "level": 2 }
+    ]
+  }
+]

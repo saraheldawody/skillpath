@@ -95,6 +95,18 @@ Copy the block below once per decision.
 - **Commits:**
 - **Looking back:**
 
+### D4. Goals to required skills: hand-made role and prereq files + graph
+
+- **When:** day 2
+- **Area:** data, architecture
+- **Context:** a goal such as "DevOps Engineer" has to become a list of required skills with levels, in a learning order, with time estimates. The challenge's skill graph only has id, name and parent: no roles, no "learn A before B" rules and no time estimates.
+- **Options considered:** (a) hand-made role and prereq files plus graph ancestors; (b) the LLM decides the required skills and their order on every request; (c) a hybrid of both.
+- **Choice:** (a) as the base: three hand-made data files, 8 roles with skill levels 1 to 5, 21 "learn A before B" pairs, and hours per level with overrides for clearly bigger or smaller skills. They are combined with graph ancestors. The LLM is used later only for free-text goals.
+- **Why:** works without the LLM, gives the same answer every time, is easy to test, and judges score how LLM failures are handled. Trade-off: only 8 roles, and the data is my judgement.
+- **Agent's role:** I gave the agent the rules for the three files and this decision. The agent proposed the roles, prereq pairs and estimate overrides as tables, using only skills from the graph, and I approved them without changes. The agent wrote the files and checked them with a one-off script: every id exists, every name matches its id, no duplicate pairs, no prereq repeats a parent link, no cycles. It also showed that the script catches errors planted in a broken copy. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 
 Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.
