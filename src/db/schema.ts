@@ -1,0 +1,114 @@
+import { sql } from "drizzle-orm";
+import {
+	check,
+	integer,
+	sqliteTable,
+	text,
+	uniqueIndex,
+} from "drizzle-orm/sqlite-core";
+import type { Goal } from "../domain/profile.js";
+
+// Skill ids point into data/skills.json, not into a table, so they have no
+// foreign key. The app checks them against the skill graph.
+
+export const profiles = sqliteTable(
+	"profiles",
+	{
+		id: text("id")
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		name: text("name").notNull(),
+		yearsExperience: integer("years_experience").notNull(),
+		weeklyHours: integer("weekly_hours").notNull(),
+		// Parsed with goalSchema on every read; the database only checks it is JSON.
+		goal: text("goal", { mode: "json" }).$type<Goal>().notNull(),
+		createdAt: integer("created_at", { mode: "timestamp" })
+			.notNull()
+			.default(sql`(unixepoch())`),
+	},
+	(t) => [
+		check(
+			"profiles_years_experience_range",
+			sql`${t.yearsExperience} BETWEEN 0 AND 60`,
+		),
+		check(
+			"profiles_weekly_hours_range",
+			sql`${t.weeklyHours} BETWEEN 1 AND 168`,
+		),
+		check("profiles_goal_is_json", sql`json_valid(${t.goal})`),
+	],
+);
+
+export const profileSkills = sqliteTable(
+	"profile_skills",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		profileId: text("profile_id")
+			.notNull()
+			.references(() => profiles.id, { onDelete: "cascade" }),
+		skillId: integer("skill_id"),
+		customName: text("custom_name"),
+		level: integer("level").notNull(),
+	},
+	(t) => [
+		check("profile_skills_level_range", sql`${t.level} BETWEEN 1 AND 5`),
+		check(
+			"profile_skills_id_or_custom_name",
+			sql`(${t.skillId} IS NULL) <> (${t.customName} IS NULL)`,
+		),
+		uniqueIndex("profile_skills_profile_skill_unique").on(
+			t.profileId,
+			t.skillId,
+		),
+		uniqueIndex("profile_skills_profile_custom_name_unique").on(
+			t.profileId,
+			t.customName,
+		),
+	],
+);
+
+export const paths = sqliteTable(
+	"paths",
+	{
+		id: text("id")
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		profileId: text("profile_id")
+			.notNull()
+			.references(() => profiles.id, { onDelete: "cascade" }),
+		// The goal the path was made for, copied so later profile edits don't change it.
+		goal: text("goal", { mode: "json" }).$type<Goal>().notNull(),
+		totalHours: integer("total_hours").notNull(),
+		createdAt: integer("created_at", { mode: "timestamp" })
+			.notNull()
+			.default(sql`(unixepoch())`),
+	},
+	(t) => [
+		check("paths_total_hours_not_negative", sql`${t.totalHours} >= 0`),
+		check("paths_goal_is_json", sql`json_valid(${t.goal})`),
+	],
+);
+
+export const pathSteps = sqliteTable(
+	"path_steps",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		pathId: text("path_id")
+			.notNull()
+			.references(() => paths.id, { onDelete: "cascade" }),
+		position: integer("position").notNull(),
+		skillId: integer("skill_id").notNull(),
+		fromLevel: integer("from_level").notNull(),
+		toLevel: integer("to_level").notNull(),
+		hours: integer("hours").notNull(),
+		reason: text("reason"),
+	},
+	(t) => [
+		check("path_steps_position_positive", sql`${t.position} >= 1`),
+		check("path_steps_from_level_range", sql`${t.fromLevel} BETWEEN 0 AND 5`),
+		check("path_steps_to_level_range", sql`${t.toLevel} BETWEEN 1 AND 5`),
+		check("path_steps_level_goes_up", sql`${t.toLevel} > ${t.fromLevel}`),
+		check("path_steps_hours_positive", sql`${t.hours} > 0`),
+		uniqueIndex("path_steps_path_position_unique").on(t.pathId, t.position),
+	],
+);

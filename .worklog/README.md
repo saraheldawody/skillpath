@@ -104,7 +104,19 @@ Copy the block below once per decision.
 - **Choice:** (a) as the base: three hand-made data files, 8 roles with skill levels 1 to 5, 21 "learn A before B" pairs, and hours per level with overrides for clearly bigger or smaller skills. They are combined with graph ancestors. The LLM is used later only for free-text goals.
 - **Why:** works without the LLM, gives the same answer every time, is easy to test, and judges score how LLM failures are handled. Trade-off: only 8 roles, and the data is my judgement.
 - **Agent's role:** I gave the agent the rules for the three files and this decision. The agent proposed the roles, prereq pairs and estimate overrides as tables, using only skills from the graph, and I approved them without changes. The agent wrote the files and checked them with a one-off script: every id exists, every name matches its id, no duplicate pairs, no prereq repeats a parent link, no cycles. It also showed that the script catches errors planted in a broken copy. TODO(Sarah): add how you steered the agent here, if you did.
-- **Commits:** `6e3dd9a`, `465d75f`
+- **Commits:** `6e3dd9a`, `465d75f`, `6b66023`
+- **Looking back:**
+
+### D5. Data model: tables for lists, one JSON column for the goal
+
+- **When:** day 2
+- **Area:** data
+- **Context:** a profile has a list of skills (graph skills or custom names, levels 1 to 5) and a goal of one of three kinds (role, stack or project). A learning path has an ordered list of steps. All of it has to be stored in SQLite.
+- **Options considered:** (a) separate tables for everything, with the goal spread over columns plus a goal-skills table; (b) one JSON column per profile and per path; (c) a hybrid: tables for the lists, one JSON column for the goal.
+- **Choice:** (c). Four tables: profiles, profile_skills, paths and path_steps. The goal is one JSON column, checked by a Zod discriminated union.
+- **Why:** the lists get database checks (level 1 to 5, exactly one of skill id and custom name, no skill twice in a profile, rows deleted with their profile or path) and can be queried. The goal is always read and written whole and its shape depends on its kind, so one JSON column keeps it in one place, and filling the project goal's skill ids on day 3 needs no migration. Trade-off: the database cannot check inside the goal, so it is parsed with Zod on every read.
+- **Agent's role:** the agent proposed the three options with trade-offs, recommended (c) and drafted the tables. I chose (c) and approved the tables without changes. Before coding, the agent found that the SQLite driver crashes on Node 20 and works on Node 24. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:**
 - **Looking back:**
 
 ## Anything else
