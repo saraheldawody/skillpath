@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { loadDataset } from "../load-data.js";
-import type { Skill } from "./data.js";
-import { buildGraph, skillAliases } from "./graph.js";
+import type { Skill } from "../../src/domain/data.js";
+import { buildGraph, skillAliases } from "../../src/domain/graph.js";
+import { loadDataset } from "../../src/load-data.js";
 
 // A small slice of skills.json, with the real ids and names.
 const javascript: Skill = { id: 7, name: "JavaScript", parent_id: null };
@@ -44,6 +44,24 @@ describe("ancestors", () => {
 	it("is empty for a root skill and for an unknown id", () => {
 		expect(graph.ancestors(7)).toEqual([]);
 		expect(graph.ancestors(9999)).toEqual([]);
+	});
+
+	it("stops at a parent that is not in the list", () => {
+		const partial = buildGraph([typescript]);
+
+		expect(partial.ancestors(26)).toEqual([]);
+	});
+
+	it("throws when a chain leads into a cycle further up", () => {
+		const cyclic = buildGraph([
+			{ id: 1, name: "A", parent_id: 2 },
+			{ id: 2, name: "B", parent_id: 3 },
+			{ id: 3, name: "C", parent_id: 2 },
+		]);
+
+		expect(() => cyclic.ancestors(1)).toThrow(
+			"skills.json has a parent cycle: skill 1 leads back to skill 2",
+		);
 	});
 
 	it("throws instead of looping forever on a parent cycle", () => {
@@ -91,6 +109,48 @@ describe("findSkillByName", () => {
 	it("returns undefined for an unknown name", () => {
 		expect(graph.findSkillByName("Rust")).toBeUndefined();
 		expect(graph.findSkillByName("")).toBeUndefined();
+		expect(graph.findSkillByName("   ")).toBeUndefined();
+	});
+
+	it("treats several spaces inside a name as one", () => {
+		const powerBi: Skill = {
+			id: 1,
+			name: "Microsoft Power BI",
+			parent_id: null,
+		};
+		const withSpaces = buildGraph([powerBi]);
+
+		expect(withSpaces.findSkillByName("microsoft   power bi")).toEqual(powerBi);
+		expect(withSpaces.findSkillByName("Power  BI")).toEqual(powerBi);
+	});
+
+	it("prefers a skill with that exact name over an alias", () => {
+		const go: Skill = { id: 1, name: "Go", parent_id: null };
+		const both = buildGraph([golang, go]);
+
+		expect(both.findSkillByName("go")).toEqual(go);
+	});
+
+	it("returns undefined for an alias whose skill is not in the graph", () => {
+		expect(graph.findSkillByName("k8s")).toBeUndefined();
+	});
+
+	it("returns the first skill when two names differ only in case", () => {
+		const first: Skill = { id: 1, name: "SQL", parent_id: null };
+		const second: Skill = { id: 2, name: "sql", parent_id: null };
+
+		expect(buildGraph([first, second]).findSkillByName("Sql")).toEqual(first);
+	});
+});
+
+describe("an empty graph", () => {
+	const empty = buildGraph([]);
+
+	it("finds nothing", () => {
+		expect(empty.getSkill(7)).toBeUndefined();
+		expect(empty.ancestors(7)).toEqual([]);
+		expect(empty.children(7)).toEqual([]);
+		expect(empty.findSkillByName("TS")).toBeUndefined();
 	});
 });
 

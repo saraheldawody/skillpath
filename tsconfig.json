@@ -14,8 +14,8 @@
 		"strict": true,
 		"noUncheckedIndexedAccess": true,
 		"verbatimModuleSyntax": true,
-		"outDir": "dist",
-		"rootDir": "src",
+		// Type-checks src and tests without writing files; tsconfig.build.json builds src into dist.
+		"noEmit": true,
 		"resolveJsonModule": true,
 		// For nodejs:
 		// "lib": ["esnext"],
@@ -45,5 +45,5 @@
 		"moduleDetection": "force",
 		"skipLibCheck": true
 	},
-	"include": ["src"]
+	"include": ["src", "tests"]
 }

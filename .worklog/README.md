@@ -128,6 +128,18 @@ Copy the block below once per decision.
 - **Choice:** (c). `pnpm install` fetches Node 24 and records it in the lockfile. Scripts run through pnpm (check, dev, the db scripts) use it even when the terminal runs an older Node. The .nvmrc file stays for running `node` directly.
 - **Why:** judges need no nvm and no Node upgrade, and everyone runs the same version. Trade-off: a one-time Node download on install, 137 more lockfile lines, and plain `node` outside pnpm still uses the terminal's version.
 - **Agent's role:** I ran `pnpm check` and it crashed on Node 20. The agent traced the crash to the Node version, offered the three options and recommended (c), and I chose (c). The agent checked that this pnpm version supports it, then confirmed from a Node 20 shell that scripts run on Node 24 and `pnpm check` passes, also after a clean install in an empty folder. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:** `c01ed48`
+- **Looking back:**
+
+### D7. Tests in a separate tests/ folder
+
+- **When:** day 3
+- **Area:** testing
+- **Context:** test files sat next to the code they test (src/app.test.ts beside src/app.ts), and the build compiled them into dist/ with the app.
+- **Options considered:** (a) test files next to their code; (b) a separate tests/ folder that mirrors src/ (tests/domain, tests/db, tests/routes).
+- **Choice:** (b). tsconfig.json type-checks src and tests without writing files; tsconfig.build.json builds only src into dist.
+- **Why:** src/ holds only app code and dist/ only what the app runs. Trade-off: longer imports in tests (../../src/...), each test sits further from its code, and there are two tsconfig files.
+- **Agent's role:** I asked the agent to move the tests into a separate folder and cover all test scenarios. The agent moved the files with git mv, split the tsconfig so tests are still type-checked, and added tests for limits, bad input, missing records, all-or-nothing writes and server start-up. While probing edge cases it found that an upper-case profile id passed validation but returned 404, and fixed it. It checked the new tests by breaking the code on purpose and confirming a test failed each time. TODO(Sarah): add why you chose a separate folder and how you steered the agent, if you did.
 - **Commits:**
 - **Looking back:**
 

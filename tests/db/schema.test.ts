@@ -1,7 +1,12 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
-import { type Db, openDatabase } from "./client.js";
-import { pathSteps, paths, profileSkills, profiles } from "./schema.js";
+import { type Db, openDatabase } from "../../src/db/client.js";
+import {
+	pathSteps,
+	paths,
+	profileSkills,
+	profiles,
+} from "../../src/db/schema.js";
 
 let db: Db;
 
@@ -170,5 +175,164 @@ describe("database schema", () => {
 		expect(db.select().from(profileSkills).all()).toHaveLength(0);
 		expect(db.select().from(paths).all()).toHaveLength(0);
 		expect(db.select().from(pathSteps).all()).toHaveLength(0);
+	});
+
+	it("rejects years of experience and weekly hours outside their ranges", () => {
+		const profile = {
+			name: "Sam",
+			yearsExperience: 3,
+			weeklyHours: 10,
+			goal: { kind: "role", roleId: "backend-ts" } as const,
+		};
+
+		expect(
+			failure(() =>
+				db
+					.insert(profiles)
+					.values({ ...profile, yearsExperience: 61 })
+					.run(),
+			),
+		).toBe("CHECK constraint failed: profiles_years_experience_range");
+		expect(
+			failure(() =>
+				db
+					.insert(profiles)
+					.values({ ...profile, weeklyHours: 0 })
+					.run(),
+			),
+		).toBe("CHECK constraint failed: profiles_weekly_hours_range");
+	});
+
+	it("rejects a goal that is not JSON", () => {
+		expect(
+			failure(() =>
+				db.run(
+					sql`INSERT INTO profiles (id, name, years_experience, weekly_hours, goal)
+						VALUES ('p1', 'Sam', 3, 10, 'not json')`,
+				),
+			),
+		).toBe("CHECK constraint failed: profiles_goal_is_json");
+	});
+
+	it("rejects the same custom name twice in one profile", () => {
+		const profileId = insertProfile();
+		db.insert(profileSkills)
+			.values({ profileId, customName: "Deno", level: 2 })
+			.run();
+
+		expect(
+			failure(() =>
+				db
+					.insert(profileSkills)
+					.values({ profileId, customName: "Deno", level: 3 })
+					.run(),
+			),
+		).toBe(
+			"UNIQUE constraint failed: profile_skills.profile_id, profile_skills.custom_name",
+		);
+	});
+
+	it("allows the same skill in two different profiles", () => {
+		const first = insertProfile();
+		const second = insertProfile();
+
+		db.insert(profileSkills)
+			.values([
+				{ profileId: first, skillId: 26, level: 3 },
+				{ profileId: second, skillId: 26, level: 1 },
+			])
+			.run();
+
+		expect(db.select().from(profileSkills).all()).toHaveLength(2);
+	});
+
+	it("rejects a path with negative total hours", () => {
+		const profileId = insertProfile();
+
+		expect(
+			failure(() =>
+				db
+					.insert(paths)
+					.values({
+						profileId,
+						goal: { kind: "role", roleId: "backend-ts" },
+						totalHours: -1,
+					})
+					.run(),
+			),
+		).toBe("CHECK constraint failed: paths_total_hours_not_negative");
+	});
+
+	describe("path steps", () => {
+		const step = (pathId: string) => ({
+			pathId,
+			position: 1,
+			skillId: 26,
+			fromLevel: 0,
+			toLevel: 2,
+			hours: 8,
+		});
+
+		it.each<{ label: string; patch: object; check: string }>([
+			{
+				label: "position 0",
+				patch: { position: 0 },
+				check: "path_steps_position_positive",
+			},
+			{
+				label: "a from level of -1",
+				patch: { fromLevel: -1 },
+				check: "path_steps_from_level_range",
+			},
+			{
+				label: "a to level of 6",
+				patch: { toLevel: 6 },
+				check: "path_steps_to_level_range",
+			},
+			{
+				label: "0 hours",
+				patch: { hours: 0 },
+				check: "path_steps_hours_positive",
+			},
+		])("rejects $label", ({ patch, check }) => {
+			const pathId = insertPath(insertProfile());
+
+			expect(
+				failure(() =>
+					db
+						.insert(pathSteps)
+						.values({ ...step(pathId), ...patch })
+						.run(),
+				),
+			).toBe(`CHECK constraint failed: ${check}`);
+		});
+
+		it("rejects two steps at the same position in one path", () => {
+			const pathId = insertPath(insertProfile());
+			db.insert(pathSteps).values(step(pathId)).run();
+
+			expect(
+				failure(() =>
+					db
+						.insert(pathSteps)
+						.values({ ...step(pathId), skillId: 33 })
+						.run(),
+				),
+			).toBe(
+				"UNIQUE constraint failed: path_steps.path_id, path_steps.position",
+			);
+		});
+
+		it("accepts a step from level 0, which means the skill is new", () => {
+			const pathId = insertPath(insertProfile());
+
+			db.insert(pathSteps).values(step(pathId)).run();
+
+			expect(db.select().from(pathSteps).get()).toMatchObject({
+				fromLevel: 0,
+				toLevel: 2,
+				reason: null,
+			});
+		});
 	});
 });

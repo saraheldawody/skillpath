@@ -7,7 +7,7 @@ import {
 	type RawData,
 	type Role,
 	type Skill,
-} from "./data.js";
+} from "../../src/domain/data.js";
 
 const skills: Skill[] = [
 	{ id: 7, name: "JavaScript", parent_id: null },
@@ -159,5 +159,93 @@ describe("parseDataset", () => {
 		};
 
 		expect(problemsOf(raw)).toHaveLength(2);
+	});
+
+	it("reports schema problems from every file at once", () => {
+		const raw = {
+			skills: {},
+			roles: [{ ...role, id: "Backend TS" }],
+			prereqs: [{ ...prereq, before: "13" }],
+			estimates: { ...estimates, defaultHoursPerLevel: 0 },
+		};
+
+		const problems = problemsOf(raw);
+
+		expect(problems).toHaveLength(4);
+		expect(problems[0]).toMatch(/^skills\.json at \(top level\): /);
+		expect(problems[1]).toBe("roles.json at [0].id: must be kebab-case");
+		expect(problems[2]).toMatch(/^prereqs\.json at \[0\]\.before: /);
+		expect(problems[3]).toMatch(/^estimates\.json at defaultHoursPerLevel: /);
+	});
+
+	it("rejects a role with no skills and a skill level outside 1 to 5", () => {
+		const raw = {
+			...valid,
+			roles: [
+				{ ...role, skills: [] },
+				{
+					...role,
+					id: "other",
+					skills: [{ skillId: 26, skillName: "TypeScript", level: 0 }],
+				},
+			],
+		};
+
+		const problems = problemsOf(raw);
+
+		expect(problems).toHaveLength(2);
+		expect(problems[0]).toMatch(/^roles\.json at \[0\]\.skills: /);
+		expect(problems[1]).toMatch(/^roles\.json at \[1\]\.skills\[0\]\.level: /);
+	});
+
+	it("rejects a skill with a missing name or a non-integer id", () => {
+		const raw = {
+			...valid,
+			skills: [...skills, { id: 1.5, name: "", parent_id: null }],
+		};
+
+		const problems = problemsOf(raw);
+
+		expect(problems).toHaveLength(2);
+		expect(problems[0]).toMatch(/^skills\.json at \[4\]\.id: /);
+		expect(problems[1]).toMatch(/^skills\.json at \[4\]\.name: /);
+	});
+
+	it("accepts a parent that is listed after its child", () => {
+		const raw = {
+			...valid,
+			skills: [
+				{ id: 26, name: "TypeScript", parent_id: 7 },
+				{ id: 7, name: "JavaScript", parent_id: null },
+				{ id: 13, name: "Docker", parent_id: null },
+				{ id: 88, name: "Kubernetes", parent_id: null },
+			],
+		};
+
+		expect(parseDataset(raw).skillsById.get(26)?.parent_id).toBe(7);
+	});
+
+	it("accepts empty prereqs and no estimate overrides", () => {
+		const dataset = parseDataset({
+			...valid,
+			prereqs: [],
+			estimates: { defaultHoursPerLevel: 8, overrides: [] },
+		});
+
+		expect(dataset.prereqs).toEqual([]);
+		expect(dataset.estimates.overrides).toEqual([]);
+	});
+});
+
+describe("DataError", () => {
+	it("counts the problems and lists each on its own line", () => {
+		const err = new DataError(["first", "second"]);
+
+		expect(err).toBeInstanceOf(Error);
+		expect(err.name).toBe("DataError");
+		expect(err.message).toBe(
+			"Invalid data files (2 problems):\n- first\n- second",
+		);
+		expect(err.problems).toEqual(["first", "second"]);
 	});
 });

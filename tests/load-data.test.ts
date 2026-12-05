@@ -2,7 +2,8 @@ import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { defaultDataDir, loadDataset } from "./load-data.js";
+import { DataError } from "../src/domain/data.js";
+import { defaultDataDir, loadDataset } from "../src/load-data.js";
 
 const files = ["skills.json", "roles.json", "prereqs.json", "estimates.json"];
 const tempDirs: string[] = [];
@@ -15,6 +16,17 @@ function copyOfDataDir(): string {
 		copyFileSync(join(defaultDataDir, file), join(dir, file));
 	}
 	return dir;
+}
+
+/** The problems loadDataset reports for this folder. */
+function problemsOf(dir: string): readonly string[] {
+	try {
+		loadDataset(dir);
+	} catch (err) {
+		if (err instanceof DataError) return err.problems;
+		throw err;
+	}
+	throw new Error("expected loadDataset to throw a DataError");
 }
 
 afterEach(() => {
@@ -65,5 +77,44 @@ describe("loadDataset", () => {
 		expect(() => loadDataset(dir)).toThrow(
 			'roles.json: role "go-dev" points to skill 9999 ("Go"), which does not exist in skills.json',
 		);
+	});
+
+	it("reports every missing and broken file at once", () => {
+		const dir = copyOfDataDir();
+		rmSync(join(dir, "roles.json"));
+		writeFileSync(join(dir, "prereqs.json"), "[{ not json");
+
+		const problems = problemsOf(dir);
+
+		expect(problems).toHaveLength(2);
+		expect(problems[0]).toMatch(/^Could not read roles\.json: /);
+		expect(problems[1]).toMatch(/^prereqs\.json is not valid JSON: /);
+	});
+
+	it("names all four files when the folder does not exist", () => {
+		const problems = problemsOf(join(copyOfDataDir(), "missing"));
+
+		expect(problems.map((p) => p.split(":")[0])).toEqual([
+			"Could not read skills.json",
+			"Could not read roles.json",
+			"Could not read prereqs.json",
+			"Could not read estimates.json",
+		]);
+	});
+
+	it("rejects valid JSON with the wrong shape", () => {
+		const dir = copyOfDataDir();
+		writeFileSync(join(dir, "skills.json"), "{}");
+
+		expect(problemsOf(dir)).toEqual([
+			expect.stringMatching(/^skills\.json at \(top level\): /),
+		]);
+	});
+
+	it("loads an empty prereqs file", () => {
+		const dir = copyOfDataDir();
+		writeFileSync(join(dir, "prereqs.json"), "[]");
+
+		expect(loadDataset(dir).prereqs).toEqual([]);
 	});
 });
