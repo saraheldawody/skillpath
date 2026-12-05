@@ -116,6 +116,18 @@ Copy the block below once per decision.
 - **Choice:** (c). Four tables: profiles, profile_skills, paths and path_steps. The goal is one JSON column, checked by a Zod discriminated union.
 - **Why:** the lists get database checks (level 1 to 5, exactly one of skill id and custom name, no skill twice in a profile, rows deleted with their profile or path) and can be queried. The goal is always read and written whole and its shape depends on its kind, so one JSON column keeps it in one place, and filling the project goal's skill ids on day 3 needs no migration. Trade-off: the database cannot check inside the goal, so it is parsed with Zod on every read.
 - **Agent's role:** the agent proposed the three options with trade-offs, recommended (c) and drafted the tables. I chose (c) and approved the tables without changes. Before coding, the agent found that the SQLite driver crashes on Node 20 and works on Node 24. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:** `3c0f285`
+- **Looking back:**
+
+### D6. Node version: pnpm downloads Node 24 for the project
+
+- **When:** day 3
+- **Area:** tooling
+- **Context:** the SQLite driver needs Node 22 or newer and crashes with a segmentation fault on Node 20. Node 20 is the default on my machine and may be what judges have, and `pnpm check` crashed in my terminal.
+- **Options considered:** (a) only an .nvmrc file and a note in the README; (b) stop with a clear "Node 22 or newer is needed" message instead of a crash; (c) declare Node 24 as the project's runtime in package.json (`devEngines.runtime`), so pnpm downloads it and runs every script with it.
+- **Choice:** (c). `pnpm install` fetches Node 24 and records it in the lockfile. Scripts run through pnpm (check, dev, the db scripts) use it even when the terminal runs an older Node. The .nvmrc file stays for running `node` directly.
+- **Why:** judges need no nvm and no Node upgrade, and everyone runs the same version. Trade-off: a one-time Node download on install, 137 more lockfile lines, and plain `node` outside pnpm still uses the terminal's version.
+- **Agent's role:** I ran `pnpm check` and it crashed on Node 20. The agent traced the crash to the Node version, offered the three options and recommended (c), and I chose (c). The agent checked that this pnpm version supports it, then confirmed from a Node 20 shell that scripts run on Node 24 and `pnpm check` passes, also after a clean install in an empty folder. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:**
 - **Looking back:**
 
