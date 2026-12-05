@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Dataset } from "./data.js";
 
 const skillId = z.number().int().positive();
 const level = z.number().int().min(1).max(5);
@@ -8,6 +9,27 @@ export const profileSkillSchema = z.union([
 	z.strictObject({ skillId, level }),
 	z.strictObject({ customName: z.string().trim().min(1).max(100), level }),
 ]);
+
+/** A person's skill list. A skill may appear once: graph skills by id, custom names ignoring case. */
+export const profileSkillsSchema = z
+	.array(profileSkillSchema)
+	.superRefine((skills, ctx) => {
+		const seen = new Set<string>();
+		for (const [i, skill] of skills.entries()) {
+			const key =
+				"skillId" in skill
+					? `id:${skill.skillId}`
+					: `name:${skill.customName.toLowerCase()}`;
+			if (seen.has(key)) {
+				ctx.addIssue({
+					code: "custom",
+					path: [i],
+					message: "this skill is listed more than once",
+				});
+			}
+			seen.add(key);
+		}
+	});
 
 export const goalSchema = z.discriminatedUnion("kind", [
 	z.strictObject({ kind: z.literal("role"), roleId: z.string().min(1) }),
@@ -23,33 +45,63 @@ export const goalSchema = z.discriminatedUnion("kind", [
 	}),
 ]);
 
-export const profileSchema = z
-	.strictObject({
-		id: z.uuid(),
-		name: z.string().trim().min(1).max(100),
-		yearsOfExperience: z.number().int().min(0).max(60),
-		weeklyHours: z.number().int().min(1).max(168),
-		skills: z.array(profileSkillSchema),
-		goal: goalSchema,
-	})
-	.superRefine((profile, ctx) => {
-		const seen = new Set<string>();
-		for (const [i, skill] of profile.skills.entries()) {
-			const key =
-				"skillId" in skill
-					? `id:${skill.skillId}`
-					: `name:${skill.customName.toLowerCase()}`;
-			if (seen.has(key)) {
-				ctx.addIssue({
-					code: "custom",
-					path: ["skills", i],
-					message: "this skill is listed more than once",
-				});
-			}
-			seen.add(key);
-		}
-	});
+/** A profile before it is stored: everything except the id. */
+export const newProfileSchema = z.strictObject({
+	name: z.string().trim().min(1).max(100),
+	yearsOfExperience: z.number().int().min(0).max(60),
+	weeklyHours: z.number().int().min(1).max(168),
+	skills: profileSkillsSchema,
+	goal: goalSchema,
+});
+
+export const profileSchema = z.strictObject({
+	id: z.uuid(),
+	...newProfileSchema.shape,
+});
 
 export type ProfileSkill = z.infer<typeof profileSkillSchema>;
 export type Goal = z.infer<typeof goalSchema>;
+export type NewProfile = z.infer<typeof newProfileSchema>;
 export type Profile = z.infer<typeof profileSchema>;
+
+/** A reference to a skill or role that the data files do not have. */
+export type RefIssue = { path: (string | number)[]; message: string };
+
+/** Graph skills in the list that are not in skills.json. Custom names are not checked. */
+export function unknownSkillRefs(
+	skills: readonly ProfileSkill[],
+	dataset: Pick<Dataset, "skillsById">,
+): RefIssue[] {
+	const issues: RefIssue[] = [];
+	for (const [i, skill] of skills.entries()) {
+		if ("skillId" in skill && !dataset.skillsById.has(skill.skillId)) {
+			issues.push({
+				path: [i, "skillId"],
+				message: `skill ${skill.skillId} does not exist`,
+			});
+		}
+	}
+	return issues;
+}
+
+/** The goal's role or skills, if roles.json or skills.json does not have them. */
+export function unknownGoalRefs(
+	goal: Goal,
+	dataset: Pick<Dataset, "skillsById" | "roles">,
+): RefIssue[] {
+	if (goal.kind === "role") {
+		if (dataset.roles.some((role) => role.id === goal.roleId)) return [];
+		const known = dataset.roles.map((role) => role.id).join(", ");
+		return [
+			{
+				path: ["roleId"],
+				message: `role "${goal.roleId}" does not exist (known roles: ${known})`,
+			},
+		];
+	}
+	return goal.skillIds.flatMap((id, i) =>
+		dataset.skillsById.has(id)
+			? []
+			: [{ path: ["skillIds", i], message: `skill ${id} does not exist` }],
+	);
+}

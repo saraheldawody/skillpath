@@ -1,0 +1,157 @@
+import { eq, sql } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
+import { type Db, openDatabase } from "../../src/db/client.js";
+import {
+	createProfile,
+	getProfile,
+	replaceSkills,
+	setGoal,
+} from "../../src/db/profiles.js";
+import { profileSkills, profiles } from "../../src/db/schema.js";
+import type { Goal, NewProfile } from "../../src/domain/profile.js";
+
+const missingId = "0b6a3f1e-8c1d-4a52-9f3e-2b7c9d4e5f60";
+
+const sam: NewProfile = {
+	name: "Sam",
+	yearsOfExperience: 3,
+	weeklyHours: 10,
+	skills: [
+		{ customName: "Deno", level: 2 },
+		{ skillId: 26, level: 3 },
+		{ skillId: 7, level: 4 },
+	],
+	goal: { kind: "role", roleId: "backend-ts" },
+};
+
+let db: Db;
+
+beforeEach(() => {
+	db = openDatabase(":memory:");
+});
+
+describe("createProfile", () => {
+	it("stores the profile and returns it with a new UUID", () => {
+		const profile = createProfile(db, sam);
+
+		expect(profile).toEqual({ id: expect.any(String), ...sam });
+		expect(profile.id).toMatch(
+			/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+		);
+	});
+
+	it("gives each profile its own id", () => {
+		expect(createProfile(db, sam).id).not.toBe(createProfile(db, sam).id);
+	});
+
+	it("stores a profile with no skills", () => {
+		const { id } = createProfile(db, { ...sam, skills: [] });
+
+		expect(getProfile(db, id)?.skills).toEqual([]);
+	});
+
+	it("stores nothing if one of the skills cannot be stored", () => {
+		// The route's schema stops duplicates; this checks the transaction too.
+		const twice = [
+			{ skillId: 26, level: 3 },
+			{ skillId: 26, level: 4 },
+		];
+
+		expect(() => createProfile(db, { ...sam, skills: twice })).toThrow();
+		expect(db.select().from(profiles).all()).toEqual([]);
+	});
+});
+
+describe("getProfile", () => {
+	it("reads back the profile, with skills in the order they were given", () => {
+		const { id } = createProfile(db, sam);
+
+		expect(getProfile(db, id)).toEqual({ id, ...sam });
+	});
+
+	it("returns undefined for an id that does not exist", () => {
+		expect(getProfile(db, missingId)).toBeUndefined();
+	});
+
+	it("throws if the stored goal is not a valid goal", () => {
+		const { id } = createProfile(db, sam);
+		db.run(sql`UPDATE profiles SET goal = '{"kind":"job"}' WHERE id = ${id}`);
+
+		expect(() => getProfile(db, id)).toThrow(/kind/);
+	});
+});
+
+describe("replaceSkills", () => {
+	it("replaces the whole list and returns the profile", () => {
+		const { id } = createProfile(db, sam);
+		const skills = [{ skillId: 33, level: 1 }];
+
+		expect(replaceSkills(db, id, skills)).toEqual({ id, ...sam, skills });
+		expect(getProfile(db, id)?.skills).toEqual(skills);
+	});
+
+	it("clears the list when given no skills", () => {
+		const { id } = createProfile(db, sam);
+
+		expect(replaceSkills(db, id, [])?.skills).toEqual([]);
+		expect(
+			db
+				.select()
+				.from(profileSkills)
+				.where(eq(profileSkills.profileId, id))
+				.all(),
+		).toEqual([]);
+	});
+
+	it("leaves other profiles alone", () => {
+		const first = createProfile(db, sam);
+		const second = createProfile(db, sam);
+
+		replaceSkills(db, first.id, []);
+
+		expect(getProfile(db, second.id)?.skills).toEqual(sam.skills);
+	});
+
+	it("keeps the old list if the new one cannot be stored", () => {
+		const { id } = createProfile(db, sam);
+		const twice = [
+			{ customName: "Bun", level: 1 },
+			{ customName: "Bun", level: 2 },
+		];
+
+		expect(() => replaceSkills(db, id, twice)).toThrow();
+		expect(getProfile(db, id)?.skills).toEqual(sam.skills);
+	});
+
+	it("returns undefined and writes nothing for an id that does not exist", () => {
+		expect(
+			replaceSkills(db, missingId, [{ skillId: 26, level: 3 }]),
+		).toBeUndefined();
+		expect(db.select().from(profileSkills).all()).toEqual([]);
+	});
+});
+
+describe("setGoal", () => {
+	it("sets the goal and returns the profile", () => {
+		const { id } = createProfile(db, sam);
+		const goal: Goal = { kind: "stack", skillIds: [26, 33] };
+
+		expect(setGoal(db, id, goal)).toEqual({ id, ...sam, goal });
+		expect(getProfile(db, id)?.goal).toEqual(goal);
+	});
+
+	it("leaves other profiles alone", () => {
+		const first = createProfile(db, sam);
+		const second = createProfile(db, sam);
+
+		setGoal(db, first.id, { kind: "role", roleId: "devops" });
+
+		expect(getProfile(db, second.id)?.goal).toEqual(sam.goal);
+	});
+
+	it("returns undefined for an id that does not exist", () => {
+		expect(
+			setGoal(db, missingId, { kind: "role", roleId: "devops" }),
+		).toBeUndefined();
+	});
+});

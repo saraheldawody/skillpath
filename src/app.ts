@@ -5,8 +5,14 @@ import {
 	type ZodTypeProvider,
 } from "fastify-type-provider-zod";
 import { z } from "zod";
+import type { Db } from "./db/client.js";
+import type { Dataset } from "./domain/data.js";
+import { profileRoutes } from "./routes/profiles.js";
 
-export function buildApp(opts: FastifyServerOptions = {}) {
+/** What the routes need. The caller opens the database and loads the data files. */
+export type AppDeps = { db: Db; dataset: Dataset };
+
+export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
 	const app = Fastify(opts).withTypeProvider<ZodTypeProvider>();
 
 	app.setValidatorCompiler(validatorCompiler);
@@ -23,6 +29,8 @@ export function buildApp(opts: FastifyServerOptions = {}) {
 		},
 		async () => ({ status: "ok" }) as const,
 	);
+
+	app.register(profileRoutes, deps);
 
 	return app;
 }

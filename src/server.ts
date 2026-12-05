@@ -1,25 +1,31 @@
 import { buildApp } from "./app.js";
+import { type Db, openDatabase } from "./db/client.js";
 import type { Dataset } from "./domain/data.js";
 import { loadDataset } from "./load-data.js";
 
-const port = Number(process.env.PORT) || 3000;
+// PORT=0 asks the system for any free port.
+const port = process.env.PORT ? Number(process.env.PORT) : 3000;
+const dbFile = process.env.DB_FILE ?? "./skillpath.db";
 
 let dataset: Dataset;
+let db: Db;
 try {
 	dataset = loadDataset();
+	db = openDatabase(dbFile);
 } catch (err) {
 	console.error(err instanceof Error ? err.message : err);
 	process.exit(1);
 }
 
-const app = buildApp({ logger: true });
+const app = buildApp({ db, dataset }, { logger: true });
 app.log.info(
 	{
 		skills: dataset.skills.length,
 		roles: dataset.roles.length,
 		prereqs: dataset.prereqs.length,
+		dbFile,
 	},
-	"Data files loaded",
+	"Data files loaded and database ready",
 );
 
 try {
