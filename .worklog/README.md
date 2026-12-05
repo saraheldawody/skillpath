@@ -68,7 +68,7 @@ Copy the block below once per decision.
 - **Choice:** Fastify with the Zod type provider. `buildApp()` builds the app without listening, and a small entry point calls `listen()` (on `PORT`, default 3000), so tests can send requests with `app.inject()`.
 - **Why:** Zod schemas give typed routes, logging is built in, and `inject()` runs requests in-process, so tests need no port and no start-up wait. Trade-off: `inject()` skips the network layer, so tests don't cover `listen()` or `PORT` handling; the agent checked those once against the real server.
 - **Agent's role:** I asked the agent to set up Fastify with the Zod type provider, split `buildApp()` from the server entry point, and test `/health` with `inject()`. The agent wrote the code and checked `/health` once against the real server. TODO(Sarah): add how you chose between the options and how you steered the agent, if you did.
-- **Commits:**
+- **Commits:** `faa118f`
 - **Looking back:**
 
 ### D2. Database: SQLite + Drizzle
@@ -80,7 +80,7 @@ Copy the block below once per decision.
 - **Choice:** SQLite (through better-sqlite3) with Drizzle ORM.
 - **Why:** unlike PostgreSQL, SQLite needs no database server, so judges can run the app straight away. Unlike JSON files, Drizzle gives typed queries. Trade-off: SQLite allows one writer at a time, which is fine for a demo but not for running several app instances.
 - **Agent's role:** I gave the agent the options and my choice to log. There is no database code yet. TODO(Sarah): add how you chose between the options and how you steered the agent, if you did.
-- **Commits:**
+- **Commits:** `faa118f`
 - **Looking back:**
 
 ### D3. Interface: API + small web page
