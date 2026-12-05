@@ -104,7 +104,7 @@ Copy the block below once per decision.
 - **Choice:** (a) as the base: three hand-made data files, 8 roles with skill levels 1 to 5, 21 "learn A before B" pairs, and hours per level with overrides for clearly bigger or smaller skills. They are combined with graph ancestors. The LLM is used later only for free-text goals.
 - **Why:** works without the LLM, gives the same answer every time, is easy to test, and judges score how LLM failures are handled. Trade-off: only 8 roles, and the data is my judgement.
 - **Agent's role:** I gave the agent the rules for the three files and this decision. The agent proposed the roles, prereq pairs and estimate overrides as tables, using only skills from the graph, and I approved them without changes. The agent wrote the files and checked them with a one-off script: every id exists, every name matches its id, no duplicate pairs, no prereq repeats a parent link, no cycles. It also showed that the script catches errors planted in a broken copy. TODO(Sarah): add how you steered the agent here, if you did.
-- **Commits:** `6e3dd9a`
+- **Commits:** `6e3dd9a`, `465d75f`
 - **Looking back:**
 
 ## Anything else
