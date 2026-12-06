@@ -104,7 +104,7 @@ Copy the block below once per decision.
 - **Choice:** (a) as the base: three hand-made data files, 8 roles with skill levels 1 to 5, 21 "learn A before B" pairs, and hours per level with overrides for clearly bigger or smaller skills. They are combined with graph ancestors. The LLM is used later only for free-text goals.
 - **Why:** works without the LLM, gives the same answer every time, is easy to test, and judges score how LLM failures are handled. Trade-off: only 8 roles, and the data is my judgement.
 - **Agent's role:** I gave the agent the rules for the three files and this decision. The agent proposed the roles, prereq pairs and estimate overrides as tables, using only skills from the graph, and I approved them without changes. The agent wrote the files and checked them with a one-off script: every id exists, every name matches its id, no duplicate pairs, no prereq repeats a parent link, no cycles. It also showed that the script catches errors planted in a broken copy. TODO(Sarah): add how you steered the agent here, if you did.
-- **Commits:** `6e3dd9a`, `465d75f`, `6b66023`
+- **Commits:** `6e3dd9a`, `465d75f`, `6b66023`, `a603dda`
 - **Looking back:**
 
 ### D5. Data model: tables for lists, one JSON column for the goal
@@ -152,6 +152,18 @@ Copy the block below once per decision.
 - **Choice:** (a). Choosing again for the same skill replaces the row, so the latest choice wins.
 - **Why:** it follows D5 (lists in tables). The database checks the choice, the level range and one row per skill, and deletes the rows with the profile. With (b) the database checks nothing inside the JSON, and with (c) a skill could be in both tables. Trade-off: one more table and migration.
 - **Agent's role:** the agent proposed the three options with trade-offs and recommended (a). It also wrote down how it read the gap rules (the smart rule goes up the chain, a goal skill beats a prerequisite, removing a goal skill also drops the prerequisites only it needed, custom names are matched to graph skills). I chose (a) and confirmed the rules. The agent's tests caught a bug in its first database check: SQLite let an add with no target level through, because a check that comes out NULL passes. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:** `3428954`, `a603dda`
+- **Looking back:**
+
+### D9. Path ordering: topological sort over hand-written prereqs
+
+- **When:** day 3
+- **Area:** algorithm
+- **Context:** the gap is a set of skills, and the path has to put them in a learning order: a parent before its child, and A before B for every pair in prereqs.json. D4 chose that data; this decision is how to use it.
+- **Options considered:** (a) a topological sort (Kahn's algorithm) over the graph's parent links and the hand-written prereq pairs; (b) the LLM decides the order on every request.
+- **Choice:** (a). When several steps are free: prerequisite steps first, then shorter steps, then the gap's order. The rules also count through skills that are not in the path (Linux before Kubernetes when the user already knows Docker). A cycle in the data returns an error result, and the route answers 500 with the skills it could not order.
+- **Why:** the same gap always gives the same path, it works without the LLM, and every rule can be tested. Trade-off: the order is only as good as the 21 hand-written pairs and the parent links.
+- **Agent's role:** I gave the agent the rules and this choice. The agent checked that the real data has no cycle, wrote down how it read the rules, and I confirmed them. Its tests check the order rules for every real role and for a cycle. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:**
 - **Looking back:**
 
