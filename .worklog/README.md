@@ -179,6 +179,18 @@ Copy the block below once per decision.
 - **Commits:** `a6093e8`
 - **Looking back:**
 
+### D11. Order ready steps by importance, then hours, then name
+
+- **When:** day 3
+- **Area:** domain / algorithm
+- **Context:** the brief and README give no rule for the path order. Many steps are free to start at the same time, and we need a sensible and stable order. This replaces the tie rule in D9 (prerequisite steps first, then shorter steps, then the gap's order).
+- **Options considered:** (a) importance first (a prerequisite inherits the importance of what it unlocks), then shorter hours, then name; (b) shortest hours first; (c) let the LLM choose the order on every request.
+- **Choice:** (a). A step's own importance is its target level, plus 5 for a goal or added skill. Its importance is the highest of its own and that of every step that depends on it, directly or through a chain. Each step also lists the steps it unlocks, for the agent's explanations.
+- **Why:** goal-relevant skills and the chains that lead to them come early; quick wins still happen within the same importance; the same input always gives the same order, which our tests and the replan diff need; it works with no LLM. Option (b) puts easy, low-value skills (JSON, Postman) first and delays the skills that matter. Option (c) is slower, costs money, is not repeatable and fails when the LLM fails. Trade-off: the importance score is a simple rule of my own and not tuned with real users. The user can still change the order through the negotiator agent, within the prerequisite rules.
+- **Agent's role:** I gave the agent the rule, the importance formula and this choice. Before that, in a curl run of the real API, the agent had pointed out that D9's rule put Redis and Docker before TypeScript for the TypeScript backend role. The starter README is not in the repo, so the agent checked the docs that are and found no order rule. It read "directly depends" as the nearest path step, walking through skills the user already knows, and sorts names with a fixed English collator, so the order does not change with the machine's locale. Breaking each rule on purpose showed that an old order test now passed only because of importance, so the agent made the order tests depend on their rule alone. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 
 Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.

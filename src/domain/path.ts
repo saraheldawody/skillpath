@@ -37,7 +37,19 @@ export const savedPathSchema = z.strictObject({
 export type PathStep = z.infer<typeof pathStepSchema>;
 export type StepStatus = z.infer<typeof stepStatusSchema>;
 export type SavedPath = z.infer<typeof savedPathSchema>;
-export type Path = { steps: PathStep[]; totalHours: number; weeks: number };
+
+/** A step as buildPath plans it: the saved fields, plus what explains its place in the order. */
+export type PlannedStep = Readonly<
+	PathStep & {
+		skillName: string;
+		/** Its own importance, raised to that of every step that depends on it (D11). */
+		importance: number;
+		/** Names of the steps that directly depend on this one, A to Z. */
+		unlocks: readonly string[];
+	}
+>;
+
+export type Path = { steps: PlannedStep[]; totalHours: number; weeks: number };
 
 /** Why no path could be built: the data files have a cycle among these skills. */
 export type PathError = { ok: false; error: string; skillIds: number[] };
@@ -48,15 +60,26 @@ export type PathError = { ok: false; error: string; skillIds: number[] };
  */
 export type PathResult = { ok: true; path: Path } | PathError;
 
-/** For each step's skill id, the skill ids of the steps that must come after it. */
-type MustComeAfter = ReadonlyMap<number, ReadonlySet<number>>;
-
 /** What buildPath needs from the data files. */
 export type PathData = {
 	graph: SkillGraph;
 	prereqs: readonly Prereq[];
 	estimates: Estimates;
 };
+
+/** A step before its importance and unlocks are known. */
+type DraftStep = Omit<PlannedStep, "importance" | "unlocks">;
+
+/** For each step's skill id, the skill ids of the path steps that directly depend on it. */
+type Dependents = ReadonlyMap<number, ReadonlySet<number>>;
+
+/** Added to a step's own importance when the user wants the skill itself, not only as a prerequisite. */
+const wantedBonus = 5;
+
+const noIds: ReadonlySet<number> = new Set();
+
+/** Name order A to Z. Fixed to English, so it does not change with the machine's locale. */
+const byName = new Intl.Collator("en").compare;
 
 export function hoursPerLevel(skillId: number, estimates: Estimates): number {
 	const override = estimates.overrides.find((o) => o.skillId === skillId);
@@ -74,13 +97,27 @@ export function weeksFor(totalHours: number, weeklyHours: number): number {
 }
 
 /**
+ * A step's own importance: its target level, plus 5 when the user wants the
+ * skill itself (a goal or added skill). A prerequisite step gets no bonus.
+ */
+export function ownImportance(
+	step: Pick<PathStep, "toLevel" | "reason">,
+): number {
+	return step.toLevel + (step.reason === "prerequisite" ? 0 : wantedBonus);
+}
+
+/**
  * Turns the gap into ordered steps with hours and totals.
  *
  * Order (Kahn's topological sort): a parent comes before its child, and A
  * comes before B for every prereq pair. The rules also count through skills
  * that are not in the path: with Linux -> Docker -> Kubernetes, Linux comes
- * before Kubernetes even if the user already knows Docker. When several steps
- * are free, prerequisite steps go first, then shorter steps, then gap order.
+ * before Kubernetes even if the user already knows Docker.
+ *
+ * When several steps are ready (D11): higher importance first, then fewer
+ * hours, then name A to Z. A step's importance is the highest own importance
+ * of itself and every step that depends on it, so Docker inherits the
+ * importance of the Kubernetes goal it leads to.
  *
  * A cycle in the data returns { ok: false } naming the skills it could not order.
  */
@@ -90,12 +127,13 @@ export function buildPath(
 	weeklyHours: number,
 ): PathResult {
 	const steps = gap.map((item) => toStep(item, data.estimates));
+	const dependents = directDependents(steps, data);
 	const { ordered, stuck } = kahnSort(
-		steps,
-		mustComeAfter(steps, data),
-		freeStepOrder(steps),
+		planSteps(steps, dependents),
+		dependents,
+		compareReadySteps,
 	);
-	if (stuck.length > 0) return cycleError(stuck, data.graph);
+	if (stuck.length > 0) return cycleError(stuck);
 
 	const totalHours = steps.reduce((sum, step) => sum + step.hours, 0);
 	return {
@@ -109,9 +147,10 @@ export function buildPath(
 }
 
 /** A gap item as a step: hours = levels to climb x hours per level. */
-function toStep(item: GapItem, estimates: Estimates): PathStep {
+function toStep(item: GapItem, estimates: Estimates): DraftStep {
 	return {
 		skillId: item.skillId,
+		skillName: item.skillName,
 		fromLevel: item.currentLevel,
 		toLevel: item.targetLevel,
 		hours: Math.ceil(
@@ -122,82 +161,117 @@ function toStep(item: GapItem, estimates: Estimates): PathStep {
 	};
 }
 
-/**
- * For each step, the steps that must come after it: its children and its
- * prereq pairs, then theirs, and so on. The walk goes through the whole graph,
- * so the rules count through skills that are not in the path.
- */
-function mustComeAfter(
-	steps: readonly PathStep[],
-	data: PathData,
-): MustComeAfter {
+/** The skills that must come right after a skill: its children, and the after side of its prereq pairs. */
+function nextSkills(data: PathData): (skillId: number) => number[] {
 	const prereqsAfter = new Map<number, number[]>();
 	for (const p of data.prereqs) {
-		const after = prereqsAfter.get(p.before) ?? [];
-		after.push(p.after);
-		prereqsAfter.set(p.before, after);
+		prereqsAfter.set(p.before, [
+			...(prereqsAfter.get(p.before) ?? []),
+			p.after,
+		]);
 	}
-	const next = (skillId: number): number[] => [
+	return (skillId) => [
 		...data.graph.children(skillId).map((child) => child.id),
 		...(prereqsAfter.get(skillId) ?? []),
 	];
-
-	const inPath = new Set(steps.map((s) => s.skillId));
-	const later = new Map<number, ReadonlySet<number>>();
-	for (const step of steps) {
-		const found = new Set<number>();
-		const seen = new Set<number>();
-		const stack = next(step.skillId);
-		for (let id = stack.pop(); id !== undefined; id = stack.pop()) {
-			if (seen.has(id)) continue;
-			seen.add(id);
-			if (inPath.has(id)) found.add(id);
-			stack.push(...next(id));
-		}
-		later.set(step.skillId, found);
-	}
-	return later;
-}
-
-/** When several steps are free: prerequisite steps first, then shorter steps, then the gap's order. */
-function freeStepOrder(
-	steps: readonly PathStep[],
-): (a: PathStep, b: PathStep) => number {
-	const gapOrder = new Map(steps.map((s, i) => [s.skillId, i]));
-	return (a, b) =>
-		Number(b.reason === "prerequisite") - Number(a.reason === "prerequisite") ||
-		a.hours - b.hours ||
-		(gapOrder.get(a.skillId) ?? 0) - (gapOrder.get(b.skillId) ?? 0);
 }
 
 /**
- * Kahn's topological sort. A step is free once every step it waits for is
- * placed, and `before` picks among the free steps. Steps in a cycle, and steps
- * that wait on one, never become free and come back as `stuck`.
+ * For each step, the nearest path steps along parent -> child links and prereq
+ * pairs. The walk goes on through skills that are not in the path: with
+ * Linux -> Docker -> Kubernetes and Docker already known, Kubernetes depends
+ * directly on Linux.
+ */
+function directDependents(
+	steps: readonly DraftStep[],
+	data: PathData,
+): Dependents {
+	const next = nextSkills(data);
+	const inPath = new Set(steps.map((s) => s.skillId));
+	const isInPath = (id: number) => inPath.has(id);
+	const nearestSteps = (skillId: number): ReadonlySet<number> =>
+		new Set([...reach(skillId, next, (id) => !isInPath(id))].filter(isInPath));
+	return new Map(steps.map((s) => [s.skillId, nearestSteps(s.skillId)]));
+}
+
+/**
+ * The ids reachable from `from` along `next`, each once, so a cycle ends the
+ * walk. It goes on past an id only when `walkPast` says so.
+ */
+function reach(
+	from: number,
+	next: (id: number) => Iterable<number>,
+	walkPast: (id: number) => boolean = () => true,
+): ReadonlySet<number> {
+	const seen = new Set<number>();
+	const stack = [...next(from)];
+	for (let id = stack.pop(); id !== undefined; id = stack.pop()) {
+		if (seen.has(id)) continue;
+		seen.add(id);
+		if (walkPast(id)) stack.push(...next(id));
+	}
+	return seen;
+}
+
+/** Adds each step's importance and the names of the steps it unlocks, once, before the sort. */
+function planSteps(
+	steps: readonly DraftStep[],
+	dependents: Dependents,
+): PlannedStep[] {
+	const bySkill = new Map(steps.map((s) => [s.skillId, s]));
+	const stepsFor = (ids: Iterable<number>): DraftStep[] =>
+		[...ids].flatMap((id) => bySkill.get(id) ?? []);
+	const directly = (id: number) => dependents.get(id) ?? noIds;
+
+	return steps.map((step) => ({
+		...step,
+		importance: Math.max(
+			ownImportance(step),
+			...stepsFor(reach(step.skillId, directly)).map(ownImportance),
+		),
+		unlocks: stepsFor(directly(step.skillId))
+			.map((s) => s.skillName)
+			.toSorted(byName),
+	}));
+}
+
+/** Among ready steps: more important first, then fewer hours, then name A to Z (D11). */
+const compareReadySteps = (
+	a: Pick<PlannedStep, "importance" | "hours" | "skillName">,
+	b: Pick<PlannedStep, "importance" | "hours" | "skillName">,
+): number =>
+	b.importance - a.importance ||
+	a.hours - b.hours ||
+	byName(a.skillName, b.skillName);
+
+/**
+ * Kahn's topological sort. A step is ready once every step it depends on is
+ * placed, and `compare` picks among the ready steps. Steps in a cycle, and
+ * steps that wait on one, never become ready and come back as `stuck`.
  */
 function kahnSort(
-	steps: readonly PathStep[],
-	later: MustComeAfter,
-	before: (a: PathStep, b: PathStep) => number,
-): { ordered: PathStep[]; stuck: PathStep[] } {
+	steps: readonly PlannedStep[],
+	dependents: Dependents,
+	compare: (a: PlannedStep, b: PlannedStep) => number,
+): { ordered: PlannedStep[]; stuck: PlannedStep[] } {
 	const waitingFor = new Map(steps.map((s) => [s.skillId, 0]));
-	for (const ids of later.values()) {
+	for (const ids of dependents.values()) {
 		for (const id of ids) waitingFor.set(id, (waitingFor.get(id) ?? 0) + 1);
 	}
 
 	const bySkill = new Map(steps.map((s) => [s.skillId, s]));
-	const free = steps.filter((s) => waitingFor.get(s.skillId) === 0);
-	const ordered: PathStep[] = [];
-	while (free.length > 0) {
-		free.sort(before);
-		const step = free.shift();
+	const ready = steps.filter((s) => waitingFor.get(s.skillId) === 0);
+	const ordered: PlannedStep[] = [];
+	while (ready.length > 0) {
+		ready.sort(compare);
+		const step = ready.shift();
 		if (step === undefined) break;
 		ordered.push(step);
-		for (const id of later.get(step.skillId) ?? []) {
+		for (const id of dependents.get(step.skillId) ?? noIds) {
 			const left = (waitingFor.get(id) ?? 0) - 1;
 			waitingFor.set(id, left);
 			const unlocked = bySkill.get(id);
-			if (left === 0 && unlocked !== undefined) free.push(unlocked);
+			if (left === 0 && unlocked !== undefined) ready.push(unlocked);
 		}
 	}
 
@@ -205,13 +279,10 @@ function kahnSort(
 	return { ordered, stuck: steps.filter((s) => !placed.has(s)) };
 }
 
-function cycleError(stuck: readonly PathStep[], graph: SkillGraph): PathError {
-	const names = stuck.map(
-		(s) => graph.getSkill(s.skillId)?.name ?? `skill ${s.skillId}`,
-	);
+function cycleError(stuck: readonly PlannedStep[]): PathError {
 	return {
 		ok: false,
-		error: `the data files have a cycle, so these skills cannot be put in order: ${names.join(", ")}`,
+		error: `the data files have a cycle, so these skills cannot be put in order: ${stuck.map((s) => s.skillName).join(", ")}`,
 		skillIds: stuck.map((s) => s.skillId),
 	};
 }

@@ -1,6 +1,7 @@
 import { asc, desc, eq, sql } from "drizzle-orm";
 import {
 	type Path,
+	type PathStep,
 	type SavedPath,
 	savedPathSchema,
 	weeksFor,
@@ -12,8 +13,15 @@ import { pathSteps, paths, profiles } from "./schema.js";
 /** The database itself, or a transaction on it. */
 type Conn = Pick<Db, "select" | "insert">;
 
-/** A built path with the goal and weekly hours it was built for. */
-export type PathPlan = { goal: Goal; weeklyHours: number; path: Path };
+/**
+ * A built path with the goal and weekly hours it was built for. Only the saved
+ * step fields are needed: a step's importance and unlocks are not stored.
+ */
+export type PathPlan = {
+	goal: Goal;
+	weeklyHours: number;
+	path: Omit<Path, "steps"> & { steps: readonly PathStep[] };
+};
 
 /**
  * Saves a new path for the profile, with every step at "todo". Older paths
@@ -48,7 +56,11 @@ export function savePath(
 					plan.path.steps.map((step, i) => ({
 						pathId: id,
 						position: i + 1,
-						...step,
+						skillId: step.skillId,
+						fromLevel: step.fromLevel,
+						toLevel: step.toLevel,
+						hours: step.hours,
+						reason: step.reason,
 					})),
 				)
 				.run();
