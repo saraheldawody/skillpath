@@ -35,10 +35,17 @@ export type StepStatus = z.infer<typeof stepStatusSchema>;
 export type SavedPath = z.infer<typeof savedPathSchema>;
 export type Path = { steps: PathStep[]; totalHours: number; weeks: number };
 
-/** A path, or the reason none could be built. Never thrown. */
-export type PathResult =
-	| { ok: true; path: Path }
-	| { ok: false; error: string; skillIds: number[] };
+/** Why no path could be built: the data files have a cycle among these skills. */
+export type PathError = { ok: false; error: string; skillIds: number[] };
+
+/**
+ * A path, or the reason none could be built. A cycle in the data is returned
+ * here, not thrown; buildPath only throws for weekly hours below 1.
+ */
+export type PathResult = { ok: true; path: Path } | PathError;
+
+/** For each step's skill id, the skill ids of the steps that must come after it. */
+type MustComeAfter = ReadonlyMap<number, ReadonlySet<number>>;
 
 /** What buildPath needs from the data files. */
 export type PathData = {
@@ -78,54 +85,61 @@ export function buildPath(
 	data: PathData,
 	weeklyHours: number,
 ): PathResult {
-	const steps: PathStep[] = gap.map((item) => ({
-		skillId: item.skillId,
-		fromLevel: item.currentLevel,
-		toLevel: item.targetLevel,
-		hours: Math.ceil(
-			(item.targetLevel - item.currentLevel) *
-				hoursPerLevel(item.skillId, data.estimates),
-		),
-		reason: item.reason,
-	}));
-
-	const order = orderSteps(steps, data);
-	if (!order.ok) return order;
+	const steps = gap.map((item) => toStep(item, data.estimates));
+	const { ordered, stuck } = kahnSort(
+		steps,
+		mustComeAfter(steps, data),
+		freeStepOrder(steps),
+	);
+	if (stuck.length > 0) return cycleError(stuck, data.graph);
 
 	const totalHours = steps.reduce((sum, step) => sum + step.hours, 0);
 	return {
 		ok: true,
 		path: {
-			steps: order.steps,
+			steps: ordered,
 			totalHours,
 			weeks: weeksFor(totalHours, weeklyHours),
 		},
 	};
 }
 
-function orderSteps(
+/** A gap item as a step: hours = levels to climb x hours per level. */
+function toStep(item: GapItem, estimates: Estimates): PathStep {
+	return {
+		skillId: item.skillId,
+		fromLevel: item.currentLevel,
+		toLevel: item.targetLevel,
+		hours: Math.ceil(
+			(item.targetLevel - item.currentLevel) *
+				hoursPerLevel(item.skillId, estimates),
+		),
+		reason: item.reason,
+	};
+}
+
+/**
+ * For each step, the steps that must come after it: its children and its
+ * prereq pairs, then theirs, and so on. The walk goes through the whole graph,
+ * so the rules count through skills that are not in the path.
+ */
+function mustComeAfter(
 	steps: readonly PathStep[],
 	data: PathData,
-):
-	| { ok: true; steps: PathStep[] }
-	| { ok: false; error: string; skillIds: number[] } {
+): MustComeAfter {
 	const prereqsAfter = new Map<number, number[]>();
 	for (const p of data.prereqs) {
-		prereqsAfter.set(p.before, [
-			...(prereqsAfter.get(p.before) ?? []),
-			p.after,
-		]);
+		const after = prereqsAfter.get(p.before) ?? [];
+		after.push(p.after);
+		prereqsAfter.set(p.before, after);
 	}
-	/** Skills that must come after this one: its children and its prereq pairs. */
 	const next = (skillId: number): number[] => [
 		...data.graph.children(skillId).map((child) => child.id),
 		...(prereqsAfter.get(skillId) ?? []),
 	];
 
-	// For each step, the steps that must come after it, found by walking the
-	// whole graph so the rules count through skills that are not in the path.
 	const inPath = new Set(steps.map((s) => s.skillId));
-	const later = new Map<number, Set<number>>();
+	const later = new Map<number, ReadonlySet<number>>();
 	for (const step of steps) {
 		const found = new Set<number>();
 		const seen = new Set<number>();
@@ -138,20 +152,37 @@ function orderSteps(
 		}
 		later.set(step.skillId, found);
 	}
+	return later;
+}
 
+/** When several steps are free: prerequisite steps first, then shorter steps, then the gap's order. */
+function freeStepOrder(
+	steps: readonly PathStep[],
+): (a: PathStep, b: PathStep) => number {
+	const gapOrder = new Map(steps.map((s, i) => [s.skillId, i]));
+	return (a, b) =>
+		Number(b.reason === "prerequisite") - Number(a.reason === "prerequisite") ||
+		a.hours - b.hours ||
+		(gapOrder.get(a.skillId) ?? 0) - (gapOrder.get(b.skillId) ?? 0);
+}
+
+/**
+ * Kahn's topological sort. A step is free once every step it waits for is
+ * placed, and `before` picks among the free steps. Steps in a cycle, and steps
+ * that wait on one, never become free and come back as `stuck`.
+ */
+function kahnSort(
+	steps: readonly PathStep[],
+	later: MustComeAfter,
+	before: (a: PathStep, b: PathStep) => number,
+): { ordered: PathStep[]; stuck: PathStep[] } {
 	const waitingFor = new Map(steps.map((s) => [s.skillId, 0]));
 	for (const ids of later.values()) {
 		for (const id of ids) waitingFor.set(id, (waitingFor.get(id) ?? 0) + 1);
 	}
 
-	const gapOrder = new Map(steps.map((s, i) => [s.skillId, i]));
-	const before = (a: PathStep, b: PathStep): number =>
-		Number(b.reason === "prerequisite") - Number(a.reason === "prerequisite") ||
-		a.hours - b.hours ||
-		(gapOrder.get(a.skillId) ?? 0) - (gapOrder.get(b.skillId) ?? 0);
-
-	const free = steps.filter((s) => waitingFor.get(s.skillId) === 0);
 	const bySkill = new Map(steps.map((s) => [s.skillId, s]));
+	const free = steps.filter((s) => waitingFor.get(s.skillId) === 0);
 	const ordered: PathStep[] = [];
 	while (free.length > 0) {
 		free.sort(before);
@@ -166,16 +197,17 @@ function orderSteps(
 		}
 	}
 
-	if (ordered.length < steps.length) {
-		const stuck = steps.filter((s) => !ordered.includes(s));
-		const names = stuck.map(
-			(s) => data.graph.getSkill(s.skillId)?.name ?? `skill ${s.skillId}`,
-		);
-		return {
-			ok: false,
-			error: `the data files have a cycle, so these skills cannot be put in order: ${names.join(", ")}`,
-			skillIds: stuck.map((s) => s.skillId),
-		};
-	}
-	return { ok: true, steps: ordered };
+	const placed = new Set(ordered);
+	return { ordered, stuck: steps.filter((s) => !placed.has(s)) };
+}
+
+function cycleError(stuck: readonly PathStep[], graph: SkillGraph): PathError {
+	const names = stuck.map(
+		(s) => graph.getSkill(s.skillId)?.name ?? `skill ${s.skillId}`,
+	);
+	return {
+		ok: false,
+		error: `the data files have a cycle, so these skills cannot be put in order: ${names.join(", ")}`,
+		skillIds: stuck.map((s) => s.skillId),
+	};
 }
