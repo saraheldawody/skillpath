@@ -7,7 +7,7 @@ import {
 	uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { gapReasons } from "../domain/gap.js";
-import { stepStatuses } from "../domain/path.js";
+import { stepStatuses, tipActions } from "../domain/path.js";
 import type { Goal } from "../domain/profile.js";
 
 /** Allowed values as an SQL list: 'todo', 'done', 'skipped'. The values are constants, never user input. */
@@ -136,6 +136,11 @@ export const pathSteps = sqliteTable(
 		hours: integer("hours").notNull(),
 		reason: text("reason", { enum: gapReasons }).notNull(),
 		status: text("status", { enum: stepStatuses }).notNull().default("todo"),
+		// An AI tip that changed the step (D22): its action and reason, and for
+		// a shorten, the hours planned before it. All three are empty otherwise.
+		tip: text("tip", { enum: tipActions }),
+		tipReason: text("tip_reason"),
+		plannedHours: integer("planned_hours"),
 	},
 	(t) => [
 		check("path_steps_position_positive", sql`${t.position} >= 1`),
@@ -150,6 +155,15 @@ export const pathSteps = sqliteTable(
 		check(
 			"path_steps_status_values",
 			sql`${t.status} IN (${sqlList(stepStatuses)})`,
+		),
+		check(
+			"path_steps_tip_fields",
+			// IS and coalesce matter: a comparison with NULL is NULL, and SQLite
+			// lets a NULL check pass. A shorten lowers the hours by at most half.
+			sql`(${t.tip} IS NULL AND ${t.tipReason} IS NULL AND ${t.plannedHours} IS NULL)
+				OR (${t.tip} IS 'skip' AND coalesce(${t.tipReason}, '') <> '' AND ${t.plannedHours} IS NULL)
+				OR (${t.tip} IS 'shorten' AND coalesce(${t.tipReason}, '') <> ''
+					AND coalesce(${t.plannedHours}, 0) > ${t.hours} AND ${t.hours} * 2 >= ${t.plannedHours})`,
 		),
 		uniqueIndex("path_steps_path_position_unique").on(t.pathId, t.position),
 	],

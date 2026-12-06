@@ -42,7 +42,7 @@ beforeEach(() => {
 });
 
 describe("savePath", () => {
-	it("saves the steps in order, numbered from 1, each one todo", () => {
+	it("saves the steps in order, numbered from 1, each one todo with no tip", () => {
 		const saved = savePath(db, profileId, plan);
 
 		expect(saved).toEqual({
@@ -56,9 +56,98 @@ describe("savePath", () => {
 				...step,
 				position: i + 1,
 				status: "todo",
+				tip: null,
 			})),
 		});
 		expect(Number.isNaN(Date.parse(saved?.createdAt ?? ""))).toBe(false);
+	});
+
+	it("saves AI tips and statuses, and reads them back (D22)", () => {
+		const [docker, devops, kubernetes] = plan.path.steps;
+		if (!docker || !devops || !kubernetes) throw new Error("plan has 3 steps");
+		const tipped: PathPlan = {
+			...plan,
+			path: {
+				steps: [
+					{
+						...docker,
+						hours: 12,
+						tip: {
+							action: "shorten",
+							reason: "You know Ansible",
+							plannedHours: 24,
+						},
+					},
+					{
+						...devops,
+						status: "skipped",
+						tip: { action: "skip", reason: "Linux covers this" },
+					},
+					{ ...kubernetes, tip: null },
+				],
+				totalHours: 42,
+				weeks: 5,
+			},
+		};
+
+		const saved = savePath(db, profileId, tipped);
+
+		expect(
+			saved?.steps.map(({ hours, status, tip }) => ({ hours, status, tip })),
+		).toEqual([
+			{
+				hours: 12,
+				status: "todo",
+				tip: {
+					action: "shorten",
+					reason: "You know Ansible",
+					plannedHours: 24,
+				},
+			},
+			{
+				hours: 16,
+				status: "skipped",
+				tip: { action: "skip", reason: "Linux covers this" },
+			},
+			{ hours: 30, status: "todo", tip: null },
+		]);
+		expect(saved).toMatchObject({ totalHours: 42, weeks: 5 });
+		expect(getLatestPath(db, profileId)).toEqual(saved);
+		expect(
+			db
+				.select({
+					tip: pathSteps.tip,
+					tipReason: pathSteps.tipReason,
+					plannedHours: pathSteps.plannedHours,
+				})
+				.from(pathSteps)
+				.all(),
+		).toEqual([
+			{ tip: "shorten", tipReason: "You know Ansible", plannedHours: 24 },
+			{ tip: "skip", tipReason: "Linux covers this", plannedHours: null },
+			{ tip: null, tipReason: null, plannedHours: null },
+		]);
+	});
+
+	it("saves nothing if a tip breaks the database's rules", () => {
+		const [docker] = plan.path.steps;
+		if (!docker) throw new Error("plan has steps");
+		const tooShort: PathPlan = {
+			...plan,
+			path: {
+				...plan.path,
+				steps: [
+					{
+						...docker,
+						hours: 11,
+						tip: { action: "shorten", reason: "r", plannedHours: 24 },
+					},
+				],
+			},
+		};
+
+		expect(() => savePath(db, profileId, tooShort)).toThrow();
+		expect(db.select().from(paths).all()).toEqual([]);
 	});
 
 	it("saves a path with no steps", () => {

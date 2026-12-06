@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { secret } from "../../src/config.js";
 import { buildGraph } from "../../src/domain/graph.js";
-import {
-	anthropicModel,
-	createAiSdkClient,
-} from "../../src/llm/ai-sdk-client.js";
 import { createFakeClient, type FakeReply } from "../../src/llm/fake-client.js";
 import {
 	fallbackMessages,
@@ -13,6 +8,10 @@ import {
 	understandGoal,
 } from "../../src/llm/understand-goal.js";
 import { loadDataset } from "../../src/load-data.js";
+import {
+	clientWithFakeAnthropic,
+	unsupportedSchemaKeywords,
+} from "./fake-anthropic.js";
 
 const dataset = loadDataset();
 const graph = buildGraph(dataset.skills);
@@ -164,31 +163,9 @@ describe("understandGoal through the real AI SDK provider", () => {
 	// Only fetch is fake: this checks the request the provider builds from the
 	// answer schema, and that a Messages API answer flows through the checks.
 	it("sends a schema Claude accepts and checks the answer", async () => {
-		const sent: { output_config: { format: { schema: unknown } } }[] = [];
-		const fetch: typeof globalThis.fetch = async (_, init) => {
-			sent.push(JSON.parse(String(init?.body)));
-			return Response.json({
-				id: "msg_test",
-				type: "message",
-				role: "assistant",
-				model: "claude-opus-5-5",
-				content: [
-					{
-						type: "text",
-						text: JSON.stringify({
-							skills: [{ skillId: idOf("RAG"), level: 3, why: "core" }],
-						}),
-					},
-				],
-				stop_reason: "end_turn",
-				stop_sequence: null,
-				usage: { input_tokens: 10, output_tokens: 5 },
-			});
-		};
-		const llm = createAiSdkClient(
-			anthropicModel("claude-opus-5-5", secret("test-key-not-real"), { fetch }),
-			{ timeoutMs: 2000 },
-		);
+		const { llm, sent } = clientWithFakeAnthropic({
+			skills: [{ skillId: idOf("RAG"), level: 3, why: "core" }],
+		});
 
 		const result = await understandGoal(goal, {
 			llm,
@@ -203,16 +180,8 @@ describe("understandGoal through the real AI SDK provider", () => {
 				{ skillId: idOf("RAG"), skillName: "RAG", level: 3, why: "core" },
 			],
 		});
-		// Structured outputs reject number, string and array limits.
 		const schema = JSON.stringify(sent[0]?.output_config.format.schema);
-		for (const keyword of [
-			"minimum",
-			"maximum",
-			"minLength",
-			"maxLength",
-			"minItems",
-			"maxItems",
-		]) {
+		for (const keyword of unsupportedSchemaKeywords) {
 			expect(schema).not.toContain(`"${keyword}"`);
 		}
 		expect(schema).toContain("minimum: 1; maximum: 5.");

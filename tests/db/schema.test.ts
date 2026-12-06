@@ -9,7 +9,7 @@ import {
 	profiles,
 } from "../../src/db/schema.js";
 import { gapReasons } from "../../src/domain/gap.js";
-import { stepStatuses } from "../../src/domain/path.js";
+import { stepStatuses, tipActions } from "../../src/domain/path.js";
 
 let db: Db;
 
@@ -374,6 +374,75 @@ describe("database schema", () => {
 				.run();
 
 			expect(db.select().from(pathSteps).all()).toHaveLength(rows.length);
+		});
+
+		describe("AI tips (D22)", () => {
+			it.each<{ label: string; patch: object }>([
+				{ label: "a skip", patch: { tip: "skip", tipReason: "r" } },
+				{
+					label: "a shorten to exactly half",
+					patch: { tip: "shorten", tipReason: "r", plannedHours: 16 },
+				},
+				{
+					label: "a shorten by one hour",
+					patch: { tip: "shorten", tipReason: "r", plannedHours: 9 },
+				},
+				{ label: "no tip", patch: {} },
+			])("accepts $label", ({ patch }) => {
+				const pathId = insertPath(insertProfile());
+
+				db.insert(pathSteps)
+					.values({ ...step(pathId), ...patch })
+					.run();
+
+				expect(db.select().from(pathSteps).all()).toHaveLength(1);
+			});
+
+			// The step has 8 hours.
+			it.each<{ label: string; patch: object }>([
+				{ label: "a tip without a reason", patch: { tip: "skip" } },
+				{
+					label: "a tip with an empty reason",
+					patch: { tip: "skip", tipReason: "" },
+				},
+				{ label: "a reason without a tip", patch: { tipReason: "r" } },
+				{ label: "planned hours without a tip", patch: { plannedHours: 10 } },
+				{
+					label: "a skip with planned hours",
+					patch: { tip: "skip", tipReason: "r", plannedHours: 10 },
+				},
+				{
+					label: "a shorten without planned hours",
+					patch: { tip: "shorten", tipReason: "r" },
+				},
+				{
+					label: "a shorten that does not lower the hours",
+					patch: { tip: "shorten", tipReason: "r", plannedHours: 8 },
+				},
+				{
+					label: "a shorten by more than half",
+					patch: { tip: "shorten", tipReason: "r", plannedHours: 17 },
+				},
+				{
+					label: "a tip other than shorten or skip",
+					patch: { tip: "drop", tipReason: "r" },
+				},
+			])("rejects $label", ({ patch }) => {
+				const pathId = insertPath(insertProfile());
+
+				expect(
+					failure(() =>
+						db
+							.insert(pathSteps)
+							.values({ ...step(pathId), ...patch })
+							.run(),
+					),
+				).toBe("CHECK constraint failed: path_steps_tip_fields");
+			});
+
+			it("knows every tip action the domain has (a new one needs a new check)", () => {
+				expect(tipActions).toEqual(["shorten", "skip"]);
+			});
 		});
 
 		it("rejects two steps at the same position in one path", () => {

@@ -18,7 +18,23 @@ export const stepStatuses = ["todo", "done", "skipped"] as const;
 
 export const stepStatusSchema = z.enum(stepStatuses);
 
-/** A path as it is saved: steps get a position and a status, and the plan keeps its goal and weekly hours. */
+/** What an AI tip can do to a step (D21). The database checks tips against the same list. */
+export const tipActions = ["shorten", "skip"] as const;
+
+/**
+ * An AI tip that changed a step, saved with it (D22). A shortened step keeps
+ * the hours it was planned with; a skipped step is saved with status "skipped".
+ */
+export const stepTipSchema = z.discriminatedUnion("action", [
+	z.strictObject({
+		action: z.literal("shorten"),
+		reason: z.string().min(1),
+		plannedHours: z.number().int().positive(),
+	}),
+	z.strictObject({ action: z.literal("skip"), reason: z.string().min(1) }),
+]);
+
+/** A path as it is saved: steps get a position, a status and any AI tip, and the plan keeps its goal and weekly hours. */
 export const savedPathSchema = z.strictObject({
 	id: z.uuid(),
 	createdAt: z.iso.datetime(),
@@ -30,12 +46,14 @@ export const savedPathSchema = z.strictObject({
 		pathStepSchema.extend({
 			position: z.number().int().min(1),
 			status: stepStatusSchema,
+			tip: stepTipSchema.nullable(),
 		}),
 	),
 });
 
 export type PathStep = z.infer<typeof pathStepSchema>;
 export type StepStatus = z.infer<typeof stepStatusSchema>;
+export type StepTip = z.infer<typeof stepTipSchema>;
 export type SavedPath = z.infer<typeof savedPathSchema>;
 
 /** A step as buildPath plans it: the saved fields, plus what explains its place in the order. */

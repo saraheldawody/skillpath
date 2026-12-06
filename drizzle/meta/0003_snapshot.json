@@ -1,0 +1,477 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "28bd2b80-a7a2-4f77-85f1-032c2ba85a20",
+  "prevId": "222c5e35-ac44-4d0e-880e-6a0073a4e5dd",
+  "tables": {
+    "gap_choices": {
+      "name": "gap_choices",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "profile_id": {
+          "name": "profile_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "skill_id": {
+          "name": "skill_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "choice": {
+          "name": "choice",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "target_level": {
+          "name": "target_level",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "gap_choices_profile_skill_unique": {
+          "name": "gap_choices_profile_skill_unique",
+          "columns": [
+            "profile_id",
+            "skill_id"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "gap_choices_profile_id_profiles_id_fk": {
+          "name": "gap_choices_profile_id_profiles_id_fk",
+          "tableFrom": "gap_choices",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "gap_choices_choice_values": {
+          "name": "gap_choices_choice_values",
+          "value": "\"gap_choices\".\"choice\" IN ('add', 'remove')"
+        },
+        "gap_choices_target_level_for_add_only": {
+          "name": "gap_choices_target_level_for_add_only",
+          "value": "(\"gap_choices\".\"choice\" = 'add' AND \"gap_choices\".\"target_level\" IS NOT NULL AND \"gap_choices\".\"target_level\" BETWEEN 1 AND 5) OR (\"gap_choices\".\"choice\" = 'remove' AND \"gap_choices\".\"target_level\" IS NULL)"
+        }
+      }
+    },
+    "path_steps": {
+      "name": "path_steps",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "path_id": {
+          "name": "path_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "skill_id": {
+          "name": "skill_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_level": {
+          "name": "from_level",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_level": {
+          "name": "to_level",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "hours": {
+          "name": "hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'todo'"
+        },
+        "tip": {
+          "name": "tip",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tip_reason": {
+          "name": "tip_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "planned_hours": {
+          "name": "planned_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "path_steps_path_position_unique": {
+          "name": "path_steps_path_position_unique",
+          "columns": [
+            "path_id",
+            "position"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "path_steps_path_id_paths_id_fk": {
+          "name": "path_steps_path_id_paths_id_fk",
+          "tableFrom": "path_steps",
+          "tableTo": "paths",
+          "columnsFrom": [
+            "path_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "path_steps_position_positive": {
+          "name": "path_steps_position_positive",
+          "value": "\"path_steps\".\"position\" >= 1"
+        },
+        "path_steps_from_level_range": {
+          "name": "path_steps_from_level_range",
+          "value": "\"path_steps\".\"from_level\" BETWEEN 0 AND 5"
+        },
+        "path_steps_to_level_range": {
+          "name": "path_steps_to_level_range",
+          "value": "\"path_steps\".\"to_level\" BETWEEN 1 AND 5"
+        },
+        "path_steps_level_goes_up": {
+          "name": "path_steps_level_goes_up",
+          "value": "\"path_steps\".\"to_level\" > \"path_steps\".\"from_level\""
+        },
+        "path_steps_hours_positive": {
+          "name": "path_steps_hours_positive",
+          "value": "\"path_steps\".\"hours\" > 0"
+        },
+        "path_steps_reason_values": {
+          "name": "path_steps_reason_values",
+          "value": "\"path_steps\".\"reason\" IN ('goal', 'prerequisite', 'added-by-user')"
+        },
+        "path_steps_status_values": {
+          "name": "path_steps_status_values",
+          "value": "\"path_steps\".\"status\" IN ('todo', 'done', 'skipped')"
+        },
+        "path_steps_tip_fields": {
+          "name": "path_steps_tip_fields",
+          "value": "(\"path_steps\".\"tip\" IS NULL AND \"path_steps\".\"tip_reason\" IS NULL AND \"path_steps\".\"planned_hours\" IS NULL)\n\t\t\t\tOR (\"path_steps\".\"tip\" IS 'skip' AND coalesce(\"path_steps\".\"tip_reason\", '') <> '' AND \"path_steps\".\"planned_hours\" IS NULL)\n\t\t\t\tOR (\"path_steps\".\"tip\" IS 'shorten' AND coalesce(\"path_steps\".\"tip_reason\", '') <> ''\n\t\t\t\t\tAND coalesce(\"path_steps\".\"planned_hours\", 0) > \"path_steps\".\"hours\" AND \"path_steps\".\"hours\" * 2 >= \"path_steps\".\"planned_hours\")"
+        }
+      }
+    },
+    "paths": {
+      "name": "paths",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "profile_id": {
+          "name": "profile_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "goal": {
+          "name": "goal",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "weekly_hours": {
+          "name": "weekly_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "total_hours": {
+          "name": "total_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch())"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "paths_profile_id_profiles_id_fk": {
+          "name": "paths_profile_id_profiles_id_fk",
+          "tableFrom": "paths",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "paths_weekly_hours_range": {
+          "name": "paths_weekly_hours_range",
+          "value": "\"paths\".\"weekly_hours\" BETWEEN 1 AND 168"
+        },
+        "paths_total_hours_not_negative": {
+          "name": "paths_total_hours_not_negative",
+          "value": "\"paths\".\"total_hours\" >= 0"
+        },
+        "paths_goal_is_json": {
+          "name": "paths_goal_is_json",
+          "value": "json_valid(\"paths\".\"goal\")"
+        }
+      }
+    },
+    "profile_skills": {
+      "name": "profile_skills",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "profile_id": {
+          "name": "profile_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "skill_id": {
+          "name": "skill_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "custom_name": {
+          "name": "custom_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "level": {
+          "name": "level",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "profile_skills_profile_skill_unique": {
+          "name": "profile_skills_profile_skill_unique",
+          "columns": [
+            "profile_id",
+            "skill_id"
+          ],
+          "isUnique": true
+        },
+        "profile_skills_profile_custom_name_unique": {
+          "name": "profile_skills_profile_custom_name_unique",
+          "columns": [
+            "profile_id",
+            "custom_name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "profile_skills_profile_id_profiles_id_fk": {
+          "name": "profile_skills_profile_id_profiles_id_fk",
+          "tableFrom": "profile_skills",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "profile_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "profile_skills_level_range": {
+          "name": "profile_skills_level_range",
+          "value": "\"profile_skills\".\"level\" BETWEEN 1 AND 5"
+        },
+        "profile_skills_id_or_custom_name": {
+          "name": "profile_skills_id_or_custom_name",
+          "value": "(\"profile_skills\".\"skill_id\" IS NULL) <> (\"profile_skills\".\"custom_name\" IS NULL)"
+        }
+      }
+    },
+    "profiles": {
+      "name": "profiles",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "years_experience": {
+          "name": "years_experience",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "weekly_hours": {
+          "name": "weekly_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "goal": {
+          "name": "goal",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch())"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "profiles_years_experience_range": {
+          "name": "profiles_years_experience_range",
+          "value": "\"profiles\".\"years_experience\" BETWEEN 0 AND 60"
+        },
+        "profiles_weekly_hours_range": {
+          "name": "profiles_weekly_hours_range",
+          "value": "\"profiles\".\"weekly_hours\" BETWEEN 1 AND 168"
+        },
+        "profiles_goal_is_json": {
+          "name": "profiles_goal_is_json",
+          "value": "json_valid(\"profiles\".\"goal\")"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

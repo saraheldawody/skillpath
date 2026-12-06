@@ -229,7 +229,7 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (b). Custom skills are still not saved, because the gap and the path need graph skills with hours and prerequisites. A goal saved earlier with `skillIds` is read as skills at level 3, the target it had.
 - **Why:** with (a), the level the AI gives would have no effect. A project goal now works like a role: a list of skills, each with its level. Trade-off: the API's goal shape changes; the goal is stored as JSON, so older goals are upgraded when read instead of by a migration.
 - **Agent's role:** the agent proposed both options and recommended (b); I chose (b). Breaking each change on purpose made a test fail. TODO(Sarah): add how you steered the agent here, if you did.
-- **Commits:**
+- **Commits:** `57c7eb5`
 - **Looking back:**
 
 ### D19. Free-text goals: the AI suggests skills, the user confirms before anything is saved
@@ -241,7 +241,7 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (a). The response says how it was made, `source: "ai"` or `"fallback"` (D20); a fallback also carries a message and the roles to pick from. An AI answer with nothing left after the checks falls back too.
 - **Why:** nothing changes without the user's confirmation, which the fallback needs anyway, and it works before a profile exists. Trade-off: two calls instead of one, and the screen sends the confirmed skills back.
 - **Agent's role:** the agent proposed both options and recommended (a); I chose (a). It checked that the AI SDK's Anthropic provider moves the level limits into the schema's description, since structured outputs reject them, and added a test that runs the real provider with a fake fetch. Breaking each check on purpose made a test fail. TODO(Sarah): add how you steered the agent here, if you did.
-- **Commits:**
+- **Commits:** `c0b2e0c`
 - **Looking back:**
 
 ### D20. Fallback: find skill names in the goal's own words
@@ -253,6 +253,30 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (a). Words keep their dots and symbols (".NET", "C#", "Node.js") but lose the punctuation around them. Each skill found is suggested at level 3, in the order it appears, at most 8.
 - **Why:** longest first picks "REST API" over "API", and the capital rule stops "I want to go into backend" from suggesting Golang, as (b) would. (c) adds code and false matches, and the user confirms the list anyway. Trade-off: a capitalised everyday word starting a sentence ("Design a...") still matches, and a lowercase "go" is missed.
 - **Agent's role:** the agent proposed the three options and recommended (a); I chose (a). A test checks that every skill in skills.json is found when written as it is there. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:** `c0b2e0c`
+- **Looking back:**
+
+### D21. Path tips: the AI suggests, code checks and decides what changes
+
+- **When:** day 4
+- **Area:** agent design
+- **Context:** the AI gets the user's skills (names and levels) and the path steps, and answers keep, shorten (new hours and a reason) or skip for each step, as in "You know Java generics, so TypeScript generics will be fast". Given rules: the reason names a skill the user has, hours drop by at most 50%, goal skills are never skipped, made-up steps are ignored, and without the AI the path stays as it is with "AI tips not available right now". Open: when tips apply, how code checks the reason, and the cases those rules leave out.
+- **Options considered:** when: (a) while `POST /profiles/:id/path` builds the path, (b) a separate route that changes the saved path, (c) suggest only, and the user accepts each tip. Reason: (a) a `basedOn` field that must be one of the user's skills, not the step's own, and appear in the reason; (b) search the reason's free text for skill names; (c) `basedOn` without the text check. Other rules: (a) skip only prerequisite steps, and only if the `basedOn` skill's level reaches the step's target, and cut a deeper shorten to 50%; (b) also skip steps the user added; (c) drop a deeper shorten.
+- **Choice:** (a) for all three. A tip that fails a check leaves its step as it is. The response's `tips.source` is `ai` (even when every tip was dropped), `fallback` with the message, or `none` when the AI is not asked (no steps, or no listed skill a tip could name).
+- **Why:** the AI only proposes, so a wrong answer can at worst leave a step as it is or halve it. Tipping while building keeps the fallback simple: the path as built. `basedOn` is a field code can check, not prose to guess from. Steps the user added are their own choice, so the AI may not remove them. Trade-off: building a path waits for the AI (with AI off or the circuit open it returns at once), and a good tip that writes "Node" for "Node.js" is dropped.
+- **Agent's role:** the agent listed the options and recommended (a) for all three; I chose the recommendations. Breaking each rule on purpose made a test fail, after one test was made stricter: it missed a `keep` that came with hours, `basedOn` and a reason. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:**
+- **Looking back:**
+
+### D22. AI tips are saved as three columns on path steps
+
+- **When:** day 4
+- **Area:** data
+- **Context:** a tip changes a step's hours or status, and the screen should still show why when it reads the path later, as in "12 h instead of 24 h, because...".
+- **Options considered:** (a) three optional columns on `path_steps`: `tip` (shorten or skip), `tip_reason` and `planned_hours`; (b) change only hours and status, and return the reasons only when the path is built; (c) one JSON column of tips on `paths`.
+- **Choice:** (a). A skipped step gets status `skipped` and leaves the total hours; a shortened step keeps its old hours in `planned_hours`. A database check keeps the three columns consistent and a shorten at half the planned hours or more. Migration 0003 keeps the old steps, with no tip.
+- **Why:** the reason stays with its step, and the database guards the 50% rule as well as the code, in line with D5 (tables for lists, JSON only for the goal). (b) loses the why after the first screen, and the database cannot check (c). Trade-off: the migration rebuilds the `path_steps` table, because SQLite cannot add a check to an existing table.
+- **Agent's role:** the agent listed the options and recommended (a); I chose it. As with migration 0002, drizzle-kit's migration copied the new columns from the old table, which does not have them; the agent fixed it by hand and ran it on a database that had steps. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:**
 - **Looking back:**
 

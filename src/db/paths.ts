@@ -3,6 +3,8 @@ import {
 	type Path,
 	type PathStep,
 	type SavedPath,
+	type StepStatus,
+	type StepTip,
 	savedPathSchema,
 	weeksFor,
 } from "../domain/path.js";
@@ -14,6 +16,12 @@ import { upgradeStoredGoal } from "./stored-goal.js";
 /** The database itself, or a transaction on it. */
 type Conn = Pick<Db, "select" | "insert">;
 
+/** A step to save. Without a status it starts as "todo"; without a tip it has none. */
+export type PlanStep = PathStep & {
+	readonly status?: StepStatus;
+	readonly tip?: StepTip | null;
+};
+
 /**
  * A built path with the goal and weekly hours it was built for. Only the saved
  * step fields are needed: a step's importance and unlocks are not stored.
@@ -21,12 +29,12 @@ type Conn = Pick<Db, "select" | "insert">;
 export type PathPlan = {
 	goal: Goal;
 	weeklyHours: number;
-	path: Omit<Path, "steps"> & { steps: readonly PathStep[] };
+	path: Omit<Path, "steps"> & { steps: readonly PlanStep[] };
 };
 
 /**
- * Saves a new path for the profile, with every step at "todo". Older paths
- * are kept (D10). Returns undefined if the profile does not exist.
+ * Saves a new path for the profile, with its steps' statuses and AI tips.
+ * Older paths are kept (D10). Returns undefined if the profile does not exist.
  */
 export function savePath(
 	db: Db,
@@ -62,6 +70,8 @@ export function savePath(
 						toLevel: step.toLevel,
 						hours: step.hours,
 						reason: step.reason,
+						status: step.status ?? "todo",
+						...tipColumns(step.tip ?? null),
 					})),
 				)
 				.run();
@@ -112,6 +122,28 @@ function readPath(conn: Conn, id: string): SavedPath | undefined {
 			hours: s.hours,
 			reason: s.reason,
 			status: s.status,
+			tip: storedTip(s),
 		})),
 	});
+}
+
+/** A tip as the three path_steps columns (D22). */
+function tipColumns(tip: StepTip | null) {
+	return {
+		tip: tip?.action ?? null,
+		tipReason: tip?.reason ?? null,
+		plannedHours: tip?.action === "shorten" ? tip.plannedHours : null,
+	};
+}
+
+/** The three tip columns back as a tip. savedPathSchema checks the result. */
+function storedTip(row: ReturnType<typeof tipColumns>): unknown {
+	if (row.tip === null) return null;
+	return row.tip === "shorten"
+		? {
+				action: "shorten",
+				reason: row.tipReason,
+				plannedHours: row.plannedHours,
+			}
+		: { action: "skip", reason: row.tipReason };
 }

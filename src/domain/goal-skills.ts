@@ -2,6 +2,7 @@ import { z } from "zod";
 import * as field from "./fields.js";
 import { defaultTargetLevel } from "./gap.js";
 import type { SkillGraph } from "./graph.js";
+import { tidyText } from "./text.js";
 
 // Turning a free-text goal into skills: the answer asked of the AI, the
 // checks that answer must pass, and the text search used when there is no AI.
@@ -78,9 +79,6 @@ function suggestionList() {
 	};
 }
 
-const tidy = (text: string, max: number) =>
-	text.trim().replace(/\s+/g, " ").slice(0, max).trim();
-
 /**
  * The AI's answer, checked against the graph. An id the graph does not have
  * is removed; the skill stays only if it has a name. A name the graph knows
@@ -93,8 +91,8 @@ export function checkGoalSkills(
 ): GoalSkillSuggestion[] {
 	const suggestions = suggestionList();
 	for (const item of answer.skills) {
-		const why = tidy(item.why, maxWhyLength);
-		const customName = tidy(item.customName ?? "", maxCustomNameLength);
+		const why = tidyText(item.why, maxWhyLength);
+		const customName = tidyText(item.customName ?? "", maxCustomNameLength);
 		const skill =
 			(item.skillId === null ? undefined : graph.getSkill(item.skillId)) ??
 			(customName === "" ? undefined : graph.findSkillByName(customName));

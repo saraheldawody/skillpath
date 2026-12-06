@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../src/app.js";
 import { openDatabase } from "../../src/db/client.js";
 import type { Dataset } from "../../src/domain/data.js";
+import type { LlmClient } from "../../src/llm/client.js";
 import { createFakeClient } from "../../src/llm/fake-client.js";
 import { loadDataset } from "../../src/load-data.js";
 
@@ -25,6 +26,7 @@ type Step = {
 	hours: number;
 	reason: string;
 	status: string;
+	tip: unknown;
 };
 type PathBody = {
 	id: string;
@@ -37,12 +39,11 @@ type PathBody = {
 
 const apps: ReturnType<typeof buildApp>[] = [];
 
-function start(data: Dataset = dataset) {
-	const app = buildApp({
-		db: openDatabase(":memory:"),
-		dataset: data,
-		llm: createFakeClient({ error: { kind: "disabled" } }),
-	});
+function start(
+	data: Dataset = dataset,
+	llm: LlmClient = createFakeClient({ error: { kind: "disabled" } }),
+) {
+	const app = buildApp({ db: openDatabase(":memory:"), dataset: data, llm });
 	apps.push(app);
 	return app;
 }
@@ -91,6 +92,7 @@ describe("POST /profiles/:id/path", () => {
 			hours: 16,
 			reason: "prerequisite",
 			status: "todo",
+			tip: null,
 		});
 		// DevOps 16 + Docker 24 + Kubernetes 45 = 85 hours, at 10 a week.
 		expect(body).toMatchObject({ totalHours: 85, weeks: 9, weeklyHours: 10 });
@@ -189,15 +191,153 @@ describe("POST /profiles/:id/path", () => {
 	});
 });
 
+describe("POST /profiles/:id/path with AI tips (D21)", () => {
+	// Python 75 and the custom skill Ansible change nothing in the gap, so the
+	// path is DevOps 16, Docker 24 and Kubernetes 45 hours, as above.
+	const withSkills = {
+		skills: [
+			{ skillId: 75, level: 4 },
+			{ customName: "Ansible", level: 2 },
+		],
+	};
+	const stepsOf = (body: PathBody) =>
+		body.steps.map(({ skillName, hours, status, tip }) => ({
+			skillName,
+			hours,
+			status,
+			tip,
+		}));
+
+	it("applies the tips that pass the checks, and saves them", async () => {
+		const llm = createFakeClient({
+			answer: {
+				steps: [
+					{
+						skillId: 177,
+						action: "skip",
+						basedOn: "Python",
+						reason: "Python scripting covers the DevOps basics",
+					},
+					{
+						skillId: 13,
+						action: "shorten",
+						hours: 10,
+						basedOn: "Ansible",
+						reason: "Ansible taught you how servers are set up",
+					},
+					{
+						skillId: 88,
+						action: "skip",
+						basedOn: "Python",
+						reason: "Python is enough",
+					},
+					{
+						skillId: 9999,
+						action: "skip",
+						basedOn: "Python",
+						reason: "Python",
+					},
+				],
+			},
+		});
+		const app = start(dataset, llm);
+		const id = await create(app, withSkills);
+
+		const res = await build(app, id);
+
+		expect(res.statusCode).toBe(201);
+		const body = res.json();
+		expect(body.tips).toEqual({ source: "ai" });
+		expect(stepsOf(body)).toEqual([
+			{
+				skillName: "DevOps",
+				hours: 16,
+				status: "skipped",
+				tip: {
+					action: "skip",
+					reason: "Python scripting covers the DevOps basics",
+				},
+			},
+			{
+				skillName: "Docker",
+				hours: 12,
+				status: "todo",
+				tip: {
+					action: "shorten",
+					reason: "Ansible taught you how servers are set up",
+					plannedHours: 24,
+				},
+			},
+			// A goal step is never skipped.
+			{ skillName: "Kubernetes", hours: 45, status: "todo", tip: null },
+		]);
+		// Docker 12 + Kubernetes 45 = 57 hours; the skipped DevOps step does not count.
+		expect(body).toMatchObject({ totalHours: 57, weeks: 6 });
+		expect(stepsOf((await read(app, id)).json())).toEqual(stepsOf(body));
+	});
+
+	it("sends the AI the user's skills and the steps, not the profile's name", async () => {
+		const llm = createFakeClient({ answer: { steps: [] } });
+		const app = start(dataset, llm);
+		const id = await create(app, withSkills);
+
+		await build(app, id);
+
+		expect(llm.requests).toHaveLength(1);
+		const [request] = llm.requests;
+		expect(request?.feature).toBe("path-tips");
+		expect(request?.prompt).toContain("Python: 4\nAnsible: 2");
+		expect(request?.prompt).toContain(
+			"177: DevOps, level 0 to 2, 16 hours, prerequisite",
+		);
+		expect(request?.prompt).not.toContain(newProfile.name);
+	});
+
+	it("keeps the path as built when the AI fails, and says tips are not available", async () => {
+		const app = start(
+			dataset,
+			createFakeClient({ error: { kind: "provider-down" } }),
+		);
+		const id = await create(app, withSkills);
+
+		const res = await build(app, id);
+
+		expect(res.statusCode).toBe(201);
+		const body = res.json();
+		expect(body.tips).toEqual({
+			source: "fallback",
+			message: "AI tips not available right now",
+		});
+		expect(stepsOf(body)).toEqual([
+			{ skillName: "DevOps", hours: 16, status: "todo", tip: null },
+			{ skillName: "Docker", hours: 24, status: "todo", tip: null },
+			{ skillName: "Kubernetes", hours: 45, status: "todo", tip: null },
+		]);
+		expect(body).toMatchObject({ totalHours: 85, weeks: 9 });
+	});
+
+	it("does not ask the AI for a user with no skills", async () => {
+		const llm = createFakeClient({ answer: { steps: [] } });
+		const app = start(dataset, llm);
+		const id = await create(app);
+
+		const res = await build(app, id);
+
+		expect(res.json().tips).toEqual({ source: "none" });
+		expect(llm.requests).toEqual([]);
+	});
+});
+
 describe("GET /profiles/:id/path", () => {
-	it("reads back the saved path", async () => {
+	it("reads back the saved path, without the build's tips source", async () => {
 		const app = start();
 		const id = await create(app);
-		const built = (await build(app, id)).json();
+		const { tips, ...built } = (await build(app, id)).json();
 
 		const res = await read(app, id);
 
 		expect(res.statusCode).toBe(200);
+		expect(tips).toBeDefined();
 		expect(res.json()).toEqual(built);
 	});
 
