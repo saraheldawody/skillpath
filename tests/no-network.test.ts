@@ -27,6 +27,7 @@ describe("tests cannot reach the network", () => {
 
 		const result = await createLlmClient(config.llm).generate({
 			schema: z.object({ text: z.string() }),
+			feature: "test",
 			system: "",
 			prompt: "",
 		});

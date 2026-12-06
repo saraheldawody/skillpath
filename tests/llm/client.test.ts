@@ -9,6 +9,7 @@ const summarySchema = z.object({ text: z.string() });
 async function summary(client: LlmClient): Promise<string> {
 	const result = await client.generate({
 		schema: summarySchema,
+		feature: "path-summary",
 		system: "Summarise the path.",
 		prompt: "...",
 	});
@@ -39,6 +40,7 @@ describe("LlmClient", () => {
 async function typeChecks(client: LlmClient): Promise<void> {
 	const result = await client.generate({
 		schema: summarySchema,
+		feature: "test",
 		system: "",
 		prompt: "",
 	});
@@ -66,10 +68,14 @@ async function typeChecks(client: LlmClient): Promise<void> {
 	// The value's type is the schema's output, after any transform.
 	const length = await client.generate({
 		schema: z.string().transform((s) => s.length),
+		feature: "test",
 		system: "",
 		prompt: "",
 	});
 	if (length.ok) expectTypeOf(length.value).toEqualTypeOf<number>();
+
+	// @ts-expect-error every request names its feature, for the log.
+	await client.generate({ schema: summarySchema, system: "", prompt: "" });
 
 	// @ts-expect-error a success has a value, not an error.
 	const mixed: LlmResult<number> = { ok: true, error: { kind: "timeout" } };

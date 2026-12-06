@@ -8,7 +8,10 @@ export type FakeReply =
 	| { readonly error: LlmError; readonly answer?: never };
 
 /** What a request asked for, as the fake recorded it. */
-export type FakeRequest = { readonly system: string; readonly prompt: string };
+export type FakeRequest = Pick<
+	LlmRequest<unknown>,
+	"feature" | "system" | "prompt"
+>;
 
 export type FakeClient = LlmClient & {
 	/** Every request so far, in order. */
@@ -31,7 +34,11 @@ export function createFakeClient(
 		async generate<T>(req: LlmRequest<T>): Promise<LlmResult<T>> {
 			const reply =
 				replies[Math.min(requests.length, replies.length - 1)] ?? first;
-			requests.push({ system: req.system, prompt: req.prompt });
+			requests.push({
+				feature: req.feature,
+				system: req.system,
+				prompt: req.prompt,
+			});
 			if ("error" in reply) return { ok: false, error: reply.error };
 			const parsed = req.schema.safeParse(reply.answer);
 			return parsed.success

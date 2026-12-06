@@ -27,6 +27,8 @@ export type LlmResult<T> =
 	| { readonly ok: false; readonly error: LlmError };
 
 export type LlmRequest<T> = {
+	/** The feature making the call, such as "path-summary". The resilient client logs it. */
+	readonly feature: string;
 	/** Every answer is parsed with this schema; a mismatch is an invalid-output error. */
 	readonly schema: z.ZodType<T>;
 	readonly system: string;

@@ -193,6 +193,30 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (a). `timeout` gives timeout, `malformed` gives invalid-output, `down` gives provider-down and `rate-limit` gives rate-limit. A fault applies only with a key: without one, AI is off (D12). Because the model is never called, the fault client takes the real client's place instead of wrapping it.
 - **Why:** instant, free and the same every time, which suits demos and retry tests. With (b), once retries arrive a demo request would take 15 seconds per attempt; (c) needs a key, costs money and is slow. Trade-off: a fault does not reproduce a timeout's delay, but the real timeout is already tested in the AI SDK client tests.
 - **Agent's role:** the agent proposed the three options and recommended (a); I chose (a). It also added a fake client for tests and a guard that makes `fetch` to any outside host fail in every test file and in the server the server tests start. Breaking each new rule on purpose made a test fail. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:** `996a578`
+- **Looking back:**
+
+### D16. AI provider and SDK: Anthropic Claude through the Vercel AI SDK
+
+- **When:** day 2
+- **Area:** agent setup
+- **Context:** the agent feature needs an LLM that returns objects checked by a Zod schema, and the app must still work without it. The starter's `.env.example` names `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY`.
+- **Options considered:** for the provider, Anthropic Claude or OpenAI; for the SDK, the Vercel AI SDK, the official Anthropic TypeScript SDK, or plain `fetch` to the Messages API.
+- **Choice:** Anthropic Claude through the Vercel AI SDK and its Anthropic provider. The default model is `claude-opus-5-5`; `LLM_MODEL` changes it.
+- **Why:** the AI SDK takes a Zod schema and returns a typed object, it has typed error classes, and switching provider stays in one file. Trade-off: one more layer between the app and the API, and new Claude API features reach the official SDK first.
+- **Agent's role:** the choice was already in the project setup when the agent started the LLM steps, so this entry was written on day 3, after the code built on it (D12 to D15). The agent drafted the options and reasons, and I approved the draft. TODO(Sarah): add how you chose between the options and how you steered the agent, if you did.
+- **Commits:** `faa118f`, `acf5055`, `d0152ed` (made before this entry)
+- **Looking back:**
+
+### D17. Failure strategy: retries, one repair and a circuit breaker, written by hand
+
+- **When:** day 3
+- **Area:** error handling
+- **Context:** LLM calls fail in different ways (D14), and the app must stay fast and fall back when the provider is down. The plan: retry timeout, rate-limit and provider-down up to 2 times, after about 0.5 s and 1.5 s; repair an invalid-output once by asking again with what was wrong; after 3 failures in a row, answer circuit-open for 60 s without calling the AI; log each call, never the key or the prompts. Three points were open.
+- **Options considered:** (1) write it by hand, use cockatiel (retry and circuit-breaker policies), or use opossum (a circuit breaker only); (2) count each attempt toward the 3 failures, or each call after its retries; (3) after the 60 s, let one trial call through, or close fully with the count reset.
+- **Choice:** by hand; each attempt counts, but only timeout, rate-limit and provider-down, and any other answer resets the count; one trial call, whose success closes the circuit and whose failure opens it for another 60 s. Waits vary by up to 20%, and a call makes at most 4 requests. Each call logs its feature, time, attempts and result kind. One client serves the whole app, so every feature shares the circuit.
+- **Why:** the rules are small and fixed, and LlmResult never throws, while both libraries are built around exceptions. Counting attempts opens the circuit after one fully failed call instead of three (about 2.5 minutes of 15 s timeouts). A trial call notices recovery without 3 more slow failures. Trade-off: we own and test the edge cases, and one call can still take about 47 s when every attempt times out.
+- **Agent's role:** the agent listed the three open points with options and recommended by hand, per attempt and a trial call; I chose all three. It added a required `feature` to each request for the log and shared Fastify's logger with the client. Its tests use the fake client and fake timers, and breaking each rule on purpose made a test fail. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:**
 - **Looking back:**
 

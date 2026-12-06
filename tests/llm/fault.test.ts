@@ -28,6 +28,7 @@ describe("faultClient (D15)", () => {
 			const client = faultClient(fault);
 			const request = {
 				schema: z.object({ text: z.string() }),
+				feature: "test",
 				system: "",
 				prompt: "",
 			};

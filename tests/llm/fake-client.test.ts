@@ -5,7 +5,7 @@ import { createFakeClient } from "../../src/llm/fake-client.js";
 
 const schema = z.object({ text: z.string() });
 const ask = (client: LlmClient, prompt = "Say hi.") =>
-	client.generate({ schema, system: "Be brief.", prompt });
+	client.generate({ feature: "test", schema, system: "Be brief.", prompt });
 
 describe("createFakeClient", () => {
 	it("gives its answer, parsed by the request's schema", async () => {
@@ -19,6 +19,7 @@ describe("createFakeClient", () => {
 
 		const result = await client.generate({
 			schema: z.string().transform((s) => s.length),
+			feature: "test",
 			system: "",
 			prompt: "",
 		});
@@ -76,8 +77,8 @@ describe("createFakeClient", () => {
 		await ask(client, "second");
 
 		expect(client.requests).toEqual([
-			{ system: "Be brief.", prompt: "first" },
-			{ system: "Be brief.", prompt: "second" },
+			{ feature: "test", system: "Be brief.", prompt: "first" },
+			{ feature: "test", system: "Be brief.", prompt: "second" },
 		]);
 	});
 
@@ -108,6 +109,6 @@ function typeChecks(): void {
 
 	const client = createFakeClient({ answer: {} });
 	// @ts-expect-error only the fake adds requests.
-	client.requests.push({ system: "", prompt: "" });
+	client.requests.push({ feature: "", system: "", prompt: "" });
 }
 void typeChecks;

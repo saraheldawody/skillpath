@@ -46,6 +46,7 @@ function fakeFetch(text: string | undefined) {
 const ask = (client: LlmClient) =>
 	client.generate({
 		schema: z.object({ text: z.string() }),
+		feature: "test",
 		system: "Be brief.",
 		prompt: "Say hi.",
 	});

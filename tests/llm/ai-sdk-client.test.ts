@@ -71,7 +71,12 @@ const apiError = (status: number, type: string) => async () =>
 
 const schema = z.object({ text: z.string() });
 const ask = (client: LlmClient) =>
-	client.generate({ schema, system: "Be brief.", prompt: "Say hi." });
+	client.generate({
+		feature: "test",
+		schema,
+		system: "Be brief.",
+		prompt: "Say hi.",
+	});
 
 describe("createAiSdkClient", () => {
 	it("returns the parsed value", async () => {
