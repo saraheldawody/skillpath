@@ -38,26 +38,10 @@ The first command should list the commits for that decision. The second should s
 | Stack you built in | TypeScript (Node.js) |
 | Interface (API, CLI, UI, other) | API + simple web page |
 | Coding agent(s) and model(s) | Claude Code (VS Code extension), Claude Opus 5.5 |
-| LLM used in the agent feature | Anthropic Claude, through the Vercel AI SDK (model not chosen yet) |
+| LLM used in the agent feature | Anthropic Claude, through the Vercel AI SDK; default model `claude-opus-5-5`, changed with `LLM_MODEL` |
 | Extensions built, if any | |
 
 ## Decisions
-
-Copy the block below once per decision.
-
-### D1. Title of the decision
-
-- **When:** day 1, 2, 3, 4 or 5
-- **Area:** for example architecture, data, testing, tooling, interface, agent setup
-- **Context:** what problem or question you faced
-- **Options considered:** the alternatives you weighed, at least two
-- **Choice:** what you went with
-- **Why:** the reasons, including trade-offs you accepted
-- **Agent's role:** what you asked your coding agent to do here, and where you steered, corrected or overruled it
-- **Commits:** short hashes of the commits tagged `Decision: D1`, filled in as you go
-- **Looking back:** would you decide the same way? What would you change with more time?
-
----
 
 ### D1. Web framework: Fastify
 
@@ -188,6 +172,18 @@ Copy the block below once per decision.
 - **Choice:** (a). A step's own importance is its target level, plus 5 for a goal or added skill. Its importance is the highest of its own and that of every step that depends on it, directly or through a chain. Each step also lists the steps it unlocks, for the agent's explanations.
 - **Why:** goal-relevant skills and the chains that lead to them come early; quick wins still happen within the same importance; the same input always gives the same order, which our tests and the replan diff need; it works with no LLM. Option (b) puts easy, low-value skills (JSON, Postman) first and delays the skills that matter. Option (c) is slower, costs money, is not repeatable and fails when the LLM fails. Trade-off: the importance score is a simple rule of my own and not tuned with real users. The user can still change the order through the negotiator agent, within the prerequisite rules.
 - **Agent's role:** I gave the agent the rule, the importance formula and this choice. Before that, in a curl run of the real API, the agent had pointed out that D9's rule put Redis and Docker before TypeScript for the TypeScript backend role. The starter README is not in the repo, so the agent checked the docs that are and found no order rule. It read "directly depends" as the nearest path step, walking through skills the user already knows, and sorts names with a fixed English collator, so the order does not change with the machine's locale. Breaking each rule on purpose showed that an old order test now passed only because of importance, so the agent made the order tests depend on their rule alone. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:** `05de751`
+- **Looking back:**
+
+### D12. Bad LLM settings stop start-up; a missing key turns AI off
+
+- **When:** day 3
+- **Area:** error handling
+- **Context:** the LLM settings come from env variables: `LLM_PROVIDER`, `LLM_MODEL`, `ANTHROPIC_API_KEY`, `LLM_TIMEOUT_MS` and `LLM_FAULT`. A missing key must not stop the app: it runs in "AI off" mode with the non-LLM fallbacks. The question was what to do when a setting is set but invalid, such as `LLM_FAULT=timout`.
+- **Options considered:** (a) refuse to start, naming each bad variable and its allowed values; (b) start in AI off mode with a warning; (c) use the default for the bad value with a warning.
+- **Choice:** (a). Blank values count as unset and get the defaults (`anthropic`, `claude-opus-5-5`, 15000 ms, no fault). The key sits in a wrapper that prints as `[hidden]`, and error messages never repeat a value.
+- **Why:** a typo shows up at start-up instead of hiding. `LLM_FAULT` exists to prove the fallbacks work: with (b) a typo turns AI off, with (c) no fault is injected, and either way the fallback test seems to pass. Bad data files already stop start-up the same way. Trade-off: a bad AI setting also stops the features that don't use AI.
+- **Agent's role:** the agent took the key name from the starter's `.env.example` (the AI SDK's Anthropic provider reads the same name), proposed the three options and recommended (a); I chose (a). Its tests check that the key never shows up in JSON, inspect output, error messages, a real Fastify log line or the server's output. Breaking each rule on purpose showed one gap (the key stored as a plain property), so the agent added a test for it. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:**
 - **Looking back:**
 

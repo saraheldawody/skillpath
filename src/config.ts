@@ -1,0 +1,153 @@
+import type { FastifyBaseLogger } from "fastify";
+import { z } from "zod";
+
+// Settings read from env variables at start-up (D12). A missing API key turns
+// AI off; any other bad value stops start-up and names the variable.
+
+export const llmProviders = ["anthropic"] as const;
+
+/** Failures LLM_FAULT can fake, to show that every AI feature falls back. */
+export const llmFaults = [
+	"timeout",
+	"malformed",
+	"down",
+	"rate-limit",
+] as const;
+
+export const defaultModel = "claude-opus-5-5";
+export const defaultTimeoutMs = 15_000;
+const maxTimeoutMs = 600_000;
+
+export type LlmFault = (typeof llmFaults)[number];
+
+/** A value that never shows up in logs, JSON or strings. Only the LLM client should call reveal(). */
+export type Secret = { readonly reveal: () => string };
+
+export type LlmConfig = {
+	readonly provider: (typeof llmProviders)[number];
+	readonly model: string;
+	readonly timeoutMs: number;
+	readonly fault: LlmFault | undefined;
+	/** No key means AI off: every AI feature uses its non-LLM fallback. */
+	readonly apiKey: Secret | undefined;
+};
+
+export type Config = { readonly llm: LlmConfig };
+
+/** Bad settings, one line per variable. It never repeats a value, so a key typed into the wrong variable stays hidden. */
+export class ConfigError extends Error {
+	readonly problems: readonly string[];
+
+	constructor(problems: readonly string[]) {
+		const count = `${problems.length} ${problems.length === 1 ? "problem" : "problems"}`;
+		super(
+			`Invalid settings (${count}):\n${problems.map((p) => `- ${p}`).join("\n")}`,
+		);
+		this.name = "ConfigError";
+		this.problems = problems;
+	}
+}
+
+const hidden = "[hidden]";
+
+export function secret(value: string): Secret {
+	return Object.freeze({
+		reveal: () => value,
+		toJSON: () => hidden,
+		toString: () => hidden,
+		[Symbol.for("nodejs.util.inspect.custom")]: () => hidden,
+	});
+}
+
+/** Blank counts as unset, because .env.example ships with empty values. */
+const blankIsUnset = (value: unknown): unknown =>
+	typeof value === "string" && value.trim() === "" ? undefined : value;
+
+const oneOf = (values: readonly string[]) =>
+	`must be one of: ${values.join(", ")}`;
+const timeoutRule = `must be a whole number of milliseconds from 1 to ${maxTimeoutMs}`;
+
+const envSchema = z.object({
+	LLM_PROVIDER: z.preprocess(
+		blankIsUnset,
+		z.enum(llmProviders, { error: oneOf(llmProviders) }).default("anthropic"),
+	),
+	LLM_MODEL: z.preprocess(
+		blankIsUnset,
+		z.string().trim().default(defaultModel),
+	),
+	ANTHROPIC_API_KEY: z.preprocess(blankIsUnset, z.string().trim().optional()),
+	LLM_TIMEOUT_MS: z.preprocess(
+		blankIsUnset,
+		z
+			.string()
+			.trim()
+			.regex(/^\d+$/, { error: timeoutRule })
+			.transform(Number)
+			.pipe(
+				z
+					.number()
+					.int()
+					.min(1, { error: timeoutRule })
+					.max(maxTimeoutMs, { error: timeoutRule }),
+			)
+			.default(defaultTimeoutMs),
+	),
+	LLM_FAULT: z.preprocess(
+		blankIsUnset,
+		z
+			.enum(llmFaults, { error: `${oneOf(llmFaults)}, or blank for none` })
+			.optional(),
+	),
+});
+
+/** Reads the settings from env variables, such as process.env. Throws ConfigError for a bad value. */
+export function loadConfig(
+	env: Readonly<Record<string, string | undefined>>,
+): Config {
+	const parsed = envSchema.safeParse(env);
+	if (!parsed.success) {
+		throw new ConfigError(
+			parsed.error.issues.map((i) => `${i.path.join(".")} ${i.message}`),
+		);
+	}
+	const settings = parsed.data;
+	return {
+		llm: {
+			provider: settings.LLM_PROVIDER,
+			model: settings.LLM_MODEL,
+			timeoutMs: settings.LLM_TIMEOUT_MS,
+			fault: settings.LLM_FAULT,
+			apiKey:
+				settings.ANTHROPIC_API_KEY === undefined
+					? undefined
+					: secret(settings.ANTHROPIC_API_KEY),
+		},
+	};
+}
+
+/** Says once, at start-up, whether AI is on, with which model and fault. Never logs the key. */
+export function logLlmConfig(
+	log: Pick<FastifyBaseLogger, "info" | "warn">,
+	llm: LlmConfig,
+): void {
+	if (llm.apiKey === undefined) {
+		log.warn(
+			"AI off: ANTHROPIC_API_KEY is not set, so AI features use their non-LLM fallbacks",
+		);
+		return;
+	}
+	const settings = {
+		provider: llm.provider,
+		model: llm.model,
+		timeoutMs: llm.timeoutMs,
+	};
+	if (llm.fault === undefined) {
+		log.info(settings, "AI on");
+	} else {
+		log.warn(
+			{ ...settings, fault: llm.fault },
+			`AI on, but LLM_FAULT=${llm.fault} makes every LLM call fail on purpose`,
+		);
+	}
+}

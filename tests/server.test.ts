@@ -22,11 +22,23 @@ afterEach(() => {
 	rmSync(dir, { recursive: true, force: true });
 });
 
+// Blank means unset (D12), so LLM settings from the shell running the tests don't leak in.
+const noLlmSettings = {
+	ANTHROPIC_API_KEY: "",
+	LLM_PROVIDER: "",
+	LLM_MODEL: "",
+	LLM_TIMEOUT_MS: "",
+	LLM_FAULT: "",
+};
+
+// Not a real key: the tests only check that this text never shows up.
+const fakeKey = "sk-test-not-a-real-key-123";
+
 /** Starts src/server.ts and collects everything it prints. */
 function start(env: Record<string, string>) {
 	const proc = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], {
 		cwd: root,
-		env: { ...process.env, ...env },
+		env: { ...process.env, ...noLlmSettings, ...env },
 	});
 	child = proc;
 	let output = "";
@@ -44,22 +56,29 @@ function start(env: Record<string, string>) {
 	return { proc, exited, output: () => output };
 }
 
+/** Waits until the server listens and returns its URL; fails if it exits first. */
+function listening(server: ReturnType<typeof start>): Promise<string> {
+	return new Promise<string>((resolve, reject) => {
+		server.proc.stdout?.on("data", () => {
+			const match = /Server listening at (http:\/\/[^"\s]+)/.exec(
+				server.output(),
+			);
+			if (match?.[1] !== undefined) resolve(match[1]);
+		});
+		server.proc.on("exit", () =>
+			reject(new Error(`server exited early:\n${server.output()}`)),
+		);
+	});
+}
+
+const count = (text: string, part: string) => text.split(part).length - 1;
+
 describe("server", () => {
 	it("starts, creates the database file and answers requests", async () => {
 		const dbFile = join(dir, "skillpath.db");
 		const server = start({ PORT: "0", DB_FILE: dbFile });
 
-		const url = await new Promise<string>((resolve, reject) => {
-			server.proc.stdout?.on("data", () => {
-				const match = /Server listening at (http:\/\/[^"\s]+)/.exec(
-					server.output(),
-				);
-				if (match?.[1] !== undefined) resolve(match[1]);
-			});
-			server.proc.on("exit", () =>
-				reject(new Error(`server exited early:\n${server.output()}`)),
-			);
-		});
+		const url = await listening(server);
 		const res = await fetch(`${url}/health`);
 
 		expect(res.status).toBe(200);
@@ -73,5 +92,49 @@ describe("server", () => {
 
 		expect(await server.exited).toBe(1);
 		expect(server.output()).toContain("directory does not exist");
+	}, 20_000);
+});
+
+describe("server LLM settings (D12)", () => {
+	it("starts in AI off mode without an API key, and says so once", async () => {
+		const server = start({ PORT: "0", DB_FILE: join(dir, "x.db") });
+
+		await listening(server);
+
+		expect(count(server.output(), "AI off: ANTHROPIC_API_KEY is not set")).toBe(
+			1,
+		);
+	}, 20_000);
+
+	it("starts in AI on mode with a key, and never prints the key", async () => {
+		const server = start({
+			PORT: "0",
+			DB_FILE: join(dir, "x.db"),
+			ANTHROPIC_API_KEY: fakeKey,
+		});
+
+		await listening(server);
+
+		expect(count(server.output(), '"msg":"AI on"')).toBe(1);
+		expect(server.output()).toContain('"model":"claude-opus-5-5"');
+		expect(server.output()).not.toContain(fakeKey);
+	}, 20_000);
+
+	it("exits with code 1, naming each bad setting, without printing the key", async () => {
+		const server = start({
+			DB_FILE: join(dir, "x.db"),
+			ANTHROPIC_API_KEY: fakeKey,
+			LLM_FAULT: "timout",
+			LLM_TIMEOUT_MS: "15s",
+		});
+
+		expect(await server.exited).toBe(1);
+		expect(server.output()).toContain("Invalid settings (2 problems)");
+		expect(server.output()).toContain("- LLM_FAULT must be one of:");
+		expect(server.output()).toContain(
+			"- LLM_TIMEOUT_MS must be a whole number",
+		);
+		expect(server.output()).not.toContain(fakeKey);
+		expect(existsSync(join(dir, "x.db"))).toBe(false);
 	}, 20_000);
 });
