@@ -2,6 +2,7 @@ import { buildApp } from "./app.js";
 import { type Config, loadConfig, logLlmConfig } from "./config.js";
 import { type Db, openDatabase } from "./db/client.js";
 import type { Dataset } from "./domain/data.js";
+import { createLlmClient } from "./llm/create-client.js";
 import { loadDataset } from "./load-data.js";
 
 // PORT=0 asks the system for any free port.
@@ -20,7 +21,10 @@ try {
 	process.exit(1);
 }
 
-const app = buildApp({ db, dataset }, { logger: true });
+const app = buildApp(
+	{ db, dataset, llm: createLlmClient(config.llm) },
+	{ logger: true },
+);
 logLlmConfig(app.log, config.llm);
 app.log.info(
 	{

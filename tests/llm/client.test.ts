@@ -1,27 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
-import type {
-	LlmClient,
-	LlmError,
-	LlmRequest,
-	LlmResult,
-} from "../../src/llm/client.js";
-
-/** A client that answers every request with `raw`, parsed by the request's schema, or fails with `error`. */
-function fakeClient(answer: { raw: unknown } | { error: LlmError }): LlmClient {
-	return {
-		async generate<T>(req: LlmRequest<T>): Promise<LlmResult<T>> {
-			if ("error" in answer) return { ok: false, error: answer.error };
-			const parsed = req.schema.safeParse(answer.raw);
-			return parsed.success
-				? { ok: true, value: parsed.data }
-				: {
-						ok: false,
-						error: { kind: "invalid-output", detail: parsed.error.message },
-					};
-		},
-	};
-}
+import type { LlmClient, LlmError, LlmResult } from "../../src/llm/client.js";
+import { createFakeClient } from "../../src/llm/fake-client.js";
 
 const summarySchema = z.object({ text: z.string() });
 
@@ -37,18 +17,20 @@ async function summary(client: LlmClient): Promise<string> {
 
 describe("LlmClient", () => {
 	it("gives the caller the parsed value", async () => {
-		const client = fakeClient({ raw: { text: "Learn Docker first." } });
+		const client = createFakeClient({
+			answer: { text: "Learn Docker first." },
+		});
 
 		expect(await summary(client)).toBe("Learn Docker first.");
 	});
 
 	it("gives the caller an error to fall back on, instead of throwing", async () => {
-		const client = fakeClient({ raw: { text: 42 } });
+		const client = createFakeClient({ answer: { text: 42 } });
 
 		expect(await summary(client)).toBe("fallback (invalid-output)");
-		expect(await summary(fakeClient({ error: { kind: "disabled" } }))).toBe(
-			"fallback (disabled)",
-		);
+		expect(
+			await summary(createFakeClient({ error: { kind: "disabled" } })),
+		).toBe("fallback (disabled)");
 	});
 });
 

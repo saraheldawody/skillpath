@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../src/app.js";
 import { openDatabase } from "../../src/db/client.js";
 import type { GapItem } from "../../src/domain/gap.js";
+import { createFakeClient } from "../../src/llm/fake-client.js";
 import { loadDataset } from "../../src/load-data.js";
 
 const dataset = loadDataset();
@@ -31,7 +32,11 @@ const newProfile = {
 let app: ReturnType<typeof buildApp>;
 
 beforeEach(() => {
-	app = buildApp({ db: openDatabase(":memory:"), dataset });
+	app = buildApp({
+		db: openDatabase(":memory:"),
+		dataset,
+		llm: createFakeClient({ error: { kind: "disabled" } }),
+	});
 });
 
 afterEach(() => app.close());

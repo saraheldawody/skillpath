@@ -1,9 +1,14 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { openDatabase } from "../src/db/client.js";
+import { createFakeClient } from "../src/llm/fake-client.js";
 import { loadDataset } from "../src/load-data.js";
 
-const app = buildApp({ db: openDatabase(":memory:"), dataset: loadDataset() });
+const app = buildApp({
+	db: openDatabase(":memory:"),
+	dataset: loadDataset(),
+	llm: createFakeClient({ error: { kind: "disabled" } }),
+});
 
 afterAll(() => app.close());
 

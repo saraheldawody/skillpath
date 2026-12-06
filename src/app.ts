@@ -7,12 +7,13 @@ import {
 import { z } from "zod";
 import type { Db } from "./db/client.js";
 import type { Dataset } from "./domain/data.js";
+import type { LlmClient } from "./llm/client.js";
 import { gapRoutes } from "./routes/gap.js";
 import { pathRoutes } from "./routes/path.js";
 import { profileRoutes } from "./routes/profiles.js";
 
-/** What the routes need. The caller opens the database and loads the data files. */
-export type AppDeps = { db: Db; dataset: Dataset };
+/** What the routes need. The caller opens the database, loads the data files and picks the LLM client. */
+export type AppDeps = { db: Db; dataset: Dataset; llm: LlmClient };
 
 export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
 	const app = Fastify(opts).withTypeProvider<ZodTypeProvider>();

@@ -34,12 +34,16 @@ const noLlmSettings = {
 // Not a real key: the tests only check that this text never shows up.
 const fakeKey = "sk-test-not-a-real-key-123";
 
-/** Starts src/server.ts and collects everything it prints. */
+/** Starts src/server.ts, unable to reach the network, and collects everything it prints. */
 function start(env: Record<string, string>) {
-	const proc = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], {
-		cwd: root,
-		env: { ...process.env, ...noLlmSettings, ...env },
-	});
+	const proc = spawn(
+		process.execPath,
+		["--import", "tsx", "--import", "./tests/no-network.ts", "src/server.ts"],
+		{
+			cwd: root,
+			env: { ...process.env, ...noLlmSettings, ...env },
+		},
+	);
 	child = proc;
 	let output = "";
 	proc.stdout.setEncoding("utf8");

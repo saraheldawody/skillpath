@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../src/app.js";
 import { openDatabase } from "../../src/db/client.js";
 import type { Dataset } from "../../src/domain/data.js";
+import { createFakeClient } from "../../src/llm/fake-client.js";
 import { loadDataset } from "../../src/load-data.js";
 
 const dataset = loadDataset();
@@ -37,7 +38,11 @@ type PathBody = {
 const apps: ReturnType<typeof buildApp>[] = [];
 
 function start(data: Dataset = dataset) {
-	const app = buildApp({ db: openDatabase(":memory:"), dataset: data });
+	const app = buildApp({
+		db: openDatabase(":memory:"),
+		dataset: data,
+		llm: createFakeClient({ error: { kind: "disabled" } }),
+	});
 	apps.push(app);
 	return app;
 }

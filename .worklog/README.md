@@ -169,7 +169,7 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (b). The SDK's own retries are off (`maxRetries: 0`), and each call gets `AbortSignal.timeout(LLM_TIMEOUT_MS)`.
 - **Why:** both send the same request and throw the same errors (only an empty refusal differs), so (b) costs nothing and avoids the warning and a forced migration at the next major version. The request for `claude-opus-5-5` uses native structured output, with no forced tool and no temperature, as that model requires. Trade-off: the code differs from the plan's wording.
 - **Agent's role:** the agent checked the installed SDK's docs and types instead of relying on memory, found the deprecation, and ran the real Anthropic provider against a fake fetch to see the request it sends and the errors it throws. It proposed both options and recommended (b); I chose (b). TODO(Sarah): add how you steered the agent here, if you did.
-- **Commits:**
+- **Commits:** `d0152ed`
 - **Looking back:**
 
 ### D14. A seventh LLM error kind for requests the provider rejects
@@ -181,6 +181,18 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (b). Anything the client does not recognise still becomes provider-down, so a call never throws.
 - **Why:** an outage and a request that can never succeed need different handling once retries arrive: retrying a 401 only adds delay, and with (a) a bad key would look like an outage. The status shows the real cause. Trade-off: one more kind for every caller, and for the coming retry and circuit-breaker code, to handle.
 - **Agent's role:** the agent's probe showed that 400, 401 and 404 answers fell outside the planned mapping. It proposed both options and recommended (b); I chose (b). Its tests send each status through the real provider, and breaking each mapping on purpose made a test fail. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:** `d0152ed`
+- **Looking back:**
+
+### D15. LLM_FAULT returns its error at once, without calling the model
+
+- **When:** day 3
+- **Area:** error handling
+- **Context:** `LLM_FAULT` makes every LLM call fail on purpose, to show that each AI feature falls back and, later, to exercise the retry and circuit-breaker code. The question was how real that failure should be.
+- **Options considered:** (a) return the fault's error at once, without calling the model; (b) the same, but `timeout` first waits `LLM_TIMEOUT_MS`, as a real timeout would; (c) call the model for real, then break its answer.
+- **Choice:** (a). `timeout` gives timeout, `malformed` gives invalid-output, `down` gives provider-down and `rate-limit` gives rate-limit. A fault applies only with a key: without one, AI is off (D12). Because the model is never called, the fault client takes the real client's place instead of wrapping it.
+- **Why:** instant, free and the same every time, which suits demos and retry tests. With (b), once retries arrive a demo request would take 15 seconds per attempt; (c) needs a key, costs money and is slow. Trade-off: a fault does not reproduce a timeout's delay, but the real timeout is already tested in the AI SDK client tests.
+- **Agent's role:** the agent proposed the three options and recommended (a); I chose (a). It also added a fake client for tests and a guard that makes `fetch` to any outside host fail in every test file and in the server the server tests start. Breaking each new rule on purpose made a test fail. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:**
 - **Looking back:**
 
