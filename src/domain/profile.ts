@@ -76,6 +76,9 @@ export type Profile = z.infer<typeof profileSchema>;
 /** A reference to a skill or role that the data files do not have. */
 export type RefIssue = { path: (string | number)[]; message: string };
 
+/** Ids that are not positive integers are left to the schema, so each problem is reported once. */
+const isSkillId = (id: number): boolean => Number.isInteger(id) && id > 0;
+
 /** Graph skills in the list that are not in skills.json. Custom names are not checked. */
 export function unknownSkillRefs(
 	skills: readonly ProfileSkill[],
@@ -83,7 +86,11 @@ export function unknownSkillRefs(
 ): RefIssue[] {
 	const issues: RefIssue[] = [];
 	for (const [i, skill] of skills.entries()) {
-		if ("skillId" in skill && !dataset.skillsById.has(skill.skillId)) {
+		if (
+			"skillId" in skill &&
+			isSkillId(skill.skillId) &&
+			!dataset.skillsById.has(skill.skillId)
+		) {
 			issues.push({
 				path: [i, "skillId"],
 				message: `skill ${skill.skillId} does not exist`,
@@ -109,7 +116,7 @@ export function unknownGoalRefs(
 		];
 	}
 	return goal.skillIds.flatMap((id, i) =>
-		dataset.skillsById.has(id)
+		!isSkillId(id) || dataset.skillsById.has(id)
 			? []
 			: [{ path: ["skillIds", i], message: `skill ${id} does not exist` }],
 	);

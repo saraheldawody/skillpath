@@ -272,6 +272,13 @@ describe("reference checks", () => {
 		expect(unknownSkillRefs([], dataset)).toEqual([]);
 	});
 
+	it("leaves ids that are not positive integers to the schema", () => {
+		expect(unknownSkillRefs([{ skillId: 0, level: 1 }], dataset)).toEqual([]);
+		expect(
+			unknownGoalRefs({ kind: "stack", skillIds: [-1, 1.5] }, dataset),
+		).toEqual([]);
+	});
+
 	it("finds a role goal whose role does not exist and names the known roles", () => {
 		expect(
 			unknownGoalRefs({ kind: "role", roleId: "backend-ts" }, dataset),

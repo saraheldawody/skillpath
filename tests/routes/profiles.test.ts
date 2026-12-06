@@ -231,6 +231,19 @@ describe("POST /profiles", () => {
 		expect(messageOf(res).startsWith(path)).toBe(true);
 	});
 
+	it("reports a skill id of 0 once, as a bad number", async () => {
+		const res = await post({
+			...newProfile,
+			skills: [{ skillId: 0, level: 3 }],
+			goal: { kind: "stack", skillIds: [0] },
+		});
+
+		expect(messageOf(res)).toBe(
+			"body/skills/0/skillId Too small: expected number to be >0, " +
+				"body/goal/skillIds/0 Too small: expected number to be >0",
+		);
+	});
+
 	it("reports every unknown skill and role in one response", async () => {
 		const res = await post({
 			...newProfile,
