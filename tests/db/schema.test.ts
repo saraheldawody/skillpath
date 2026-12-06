@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Db, openDatabase } from "../../src/db/client.js";
 import {
+	gapChoices,
 	pathSteps,
 	paths,
 	profileSkills,
@@ -333,6 +334,86 @@ describe("database schema", () => {
 				toLevel: 2,
 				reason: null,
 			});
+		});
+	});
+
+	describe("gap choices", () => {
+		it("stores an add with a target level and a remove without one", () => {
+			const profileId = insertProfile();
+
+			db.insert(gapChoices)
+				.values([
+					{ profileId, skillId: 33, choice: "add", targetLevel: 2 },
+					{ profileId, skillId: 26, choice: "remove" },
+				])
+				.run();
+
+			expect(db.select().from(gapChoices).all()).toHaveLength(2);
+		});
+
+		it.each<{ label: string; row: object }>([
+			{ label: "an add without a target level", row: { choice: "add" } },
+			{
+				label: "an add with target level 6",
+				row: { choice: "add", targetLevel: 6 },
+			},
+			{
+				label: "a remove with a target level",
+				row: { choice: "remove", targetLevel: 2 },
+			},
+		])("rejects $label", ({ row }) => {
+			const profileId = insertProfile();
+
+			expect(
+				failure(() =>
+					db
+						.insert(gapChoices)
+						.values({ profileId, skillId: 33, choice: "add", ...row })
+						.run(),
+				),
+			).toBe("CHECK constraint failed: gap_choices_target_level_for_add_only");
+		});
+
+		it("rejects a choice other than add or remove", () => {
+			const profileId = insertProfile();
+
+			expect(
+				failure(() =>
+					db.run(
+						sql`INSERT INTO gap_choices (profile_id, skill_id, choice)
+							VALUES (${profileId}, 33, 'skip')`,
+					),
+				),
+			).toBe("CHECK constraint failed: gap_choices_choice_values");
+		});
+
+		it("rejects two choices for the same skill in one profile", () => {
+			const profileId = insertProfile();
+			db.insert(gapChoices)
+				.values({ profileId, skillId: 33, choice: "remove" })
+				.run();
+
+			expect(
+				failure(() =>
+					db
+						.insert(gapChoices)
+						.values({ profileId, skillId: 33, choice: "add", targetLevel: 2 })
+						.run(),
+				),
+			).toBe(
+				"UNIQUE constraint failed: gap_choices.profile_id, gap_choices.skill_id",
+			);
+		});
+
+		it("deletes the choices with the profile", () => {
+			const profileId = insertProfile();
+			db.insert(gapChoices)
+				.values({ profileId, skillId: 33, choice: "remove" })
+				.run();
+
+			db.delete(profiles).where(eq(profiles.id, profileId)).run();
+
+			expect(db.select().from(gapChoices).all()).toEqual([]);
 		});
 	});
 });

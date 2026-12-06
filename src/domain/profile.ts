@@ -54,14 +54,23 @@ export const newProfileSchema = z.strictObject({
 	goal: goalSchema,
 });
 
+/** A skill the user added to their gap, or removed from it. */
+export const gapChoiceSchema = z.discriminatedUnion("choice", [
+	z.strictObject({ choice: z.literal("add"), skillId, targetLevel: level }),
+	z.strictObject({ choice: z.literal("remove"), skillId }),
+]);
+
+/** A stored profile. Gap choices start empty and change through the gap routes. */
 export const profileSchema = z.strictObject({
 	id: z.uuid(),
 	...newProfileSchema.shape,
+	gapChoices: z.array(gapChoiceSchema),
 });
 
 export type ProfileSkill = z.infer<typeof profileSkillSchema>;
 export type Goal = z.infer<typeof goalSchema>;
 export type NewProfile = z.infer<typeof newProfileSchema>;
+export type GapChoice = z.infer<typeof gapChoiceSchema>;
 export type Profile = z.infer<typeof profileSchema>;
 
 /** A reference to a skill or role that the data files do not have. */

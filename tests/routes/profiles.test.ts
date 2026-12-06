@@ -69,7 +69,11 @@ describe("POST /profiles", () => {
 
 		expect(res.statusCode).toBe(201);
 		const profile = res.json<{ id: string }>();
-		expect(profile).toEqual({ id: expect.any(String), ...newProfile });
+		expect(profile).toEqual({
+			id: expect.any(String),
+			...newProfile,
+			gapChoices: [],
+		});
 		expect(res.headers.location).toBe(`/profiles/${profile.id}`);
 	});
 
@@ -250,7 +254,7 @@ describe("GET /profiles/:id", () => {
 		const res = await get(id);
 
 		expect(res.statusCode).toBe(200);
-		expect(res.json()).toEqual({ id, ...newProfile });
+		expect(res.json()).toEqual({ id, ...newProfile, gapChoices: [] });
 	});
 
 	it("accepts the id in upper case", async () => {
@@ -301,8 +305,13 @@ describe("PUT /profiles/:id/skills", () => {
 		const res = await put(id, "skills", skills);
 
 		expect(res.statusCode).toBe(200);
-		expect(res.json()).toEqual({ id, ...newProfile, skills });
-		expect((await get(id)).json()).toEqual({ id, ...newProfile, skills });
+		expect(res.json()).toEqual({ id, ...newProfile, skills, gapChoices: [] });
+		expect((await get(id)).json()).toEqual({
+			id,
+			...newProfile,
+			skills,
+			gapChoices: [],
+		});
 	});
 
 	it("can raise the level of a skill the profile already has", async () => {
@@ -398,7 +407,7 @@ describe("PUT /profiles/:id/goal", () => {
 		const res = await put(id, "goal", goal);
 
 		expect(res.statusCode).toBe(200);
-		expect(res.json()).toEqual({ id, ...newProfile, goal });
+		expect(res.json()).toEqual({ id, ...newProfile, goal, gapChoices: [] });
 		expect((await get(id)).json()).toMatchObject({ goal });
 	});
 

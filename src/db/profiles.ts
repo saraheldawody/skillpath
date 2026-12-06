@@ -1,5 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import {
+	type GapChoice,
 	type Goal,
 	type NewProfile,
 	type Profile,
@@ -7,7 +8,7 @@ import {
 	profileSchema,
 } from "../domain/profile.js";
 import type { Db } from "./client.js";
-import { profileSkills, profiles } from "./schema.js";
+import { gapChoices, profileSkills, profiles } from "./schema.js";
 
 /** The database itself, or a transaction on it. */
 type Conn = Pick<Db, "select" | "insert" | "update" | "delete">;
@@ -26,7 +27,7 @@ export function createProfile(db: Db, input: NewProfile): Profile {
 			.returning({ id: profiles.id })
 			.get();
 		insertSkills(tx, id, input.skills);
-		return { id, ...input };
+		return { id, ...input, gapChoices: [] };
 	});
 }
 
@@ -58,6 +59,35 @@ export function setGoal(db: Db, id: string, goal: Goal): Profile | undefined {
 			.where(eq(profiles.id, id))
 			.run();
 		return changes === 0 ? undefined : readProfile(tx, id);
+	});
+}
+
+/**
+ * Saves the user's choice to add a skill to their gap or remove it.
+ * A second choice for the same skill replaces the first.
+ * Returns undefined if the profile does not exist.
+ */
+export function saveGapChoice(
+	db: Db,
+	id: string,
+	choice: GapChoice,
+): Profile | undefined {
+	return db.transaction((tx) => {
+		if (!exists(tx, id)) return undefined;
+		const targetLevel = choice.choice === "add" ? choice.targetLevel : null;
+		tx.insert(gapChoices)
+			.values({
+				profileId: id,
+				skillId: choice.skillId,
+				choice: choice.choice,
+				targetLevel,
+			})
+			.onConflictDoUpdate({
+				target: [gapChoices.profileId, gapChoices.skillId],
+				set: { choice: choice.choice, targetLevel },
+			})
+			.run();
+		return readProfile(tx, id);
 	});
 }
 
@@ -98,6 +128,12 @@ function readProfile(conn: Conn, id: string): Profile | undefined {
 		.where(eq(profileSkills.profileId, id))
 		.orderBy(asc(profileSkills.id))
 		.all();
+	const choiceRows = conn
+		.select()
+		.from(gapChoices)
+		.where(eq(gapChoices.profileId, id))
+		.orderBy(asc(gapChoices.id))
+		.all();
 
 	return profileSchema.parse({
 		id: row.id,
@@ -110,5 +146,10 @@ function readProfile(conn: Conn, id: string): Profile | undefined {
 				: { customName: s.customName, level: s.level },
 		),
 		goal: row.goal,
+		gapChoices: choiceRows.map((c) =>
+			c.choice === "add"
+				? { choice: c.choice, skillId: c.skillId, targetLevel: c.targetLevel }
+				: { choice: c.choice, skillId: c.skillId },
+		),
 	});
 }

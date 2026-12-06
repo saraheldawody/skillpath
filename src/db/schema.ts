@@ -67,6 +67,30 @@ export const profileSkills = sqliteTable(
 	],
 );
 
+/** Skills the user added to or removed from their gap. One row per skill: the latest choice wins. */
+export const gapChoices = sqliteTable(
+	"gap_choices",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		profileId: text("profile_id")
+			.notNull()
+			.references(() => profiles.id, { onDelete: "cascade" }),
+		skillId: integer("skill_id").notNull(),
+		choice: text("choice", { enum: ["add", "remove"] }).notNull(),
+		// Only for "add": the level the user wants to reach.
+		targetLevel: integer("target_level"),
+	},
+	(t) => [
+		check("gap_choices_choice_values", sql`${t.choice} IN ('add', 'remove')`),
+		check(
+			"gap_choices_target_level_for_add_only",
+			// IS NOT NULL matters: NULL BETWEEN 1 AND 5 is NULL, and SQLite lets a NULL check pass.
+			sql`(${t.choice} = 'add' AND ${t.targetLevel} IS NOT NULL AND ${t.targetLevel} BETWEEN 1 AND 5) OR (${t.choice} = 'remove' AND ${t.targetLevel} IS NULL)`,
+		),
+		uniqueIndex("gap_choices_profile_skill_unique").on(t.profileId, t.skillId),
+	],
+);
+
 export const paths = sqliteTable(
 	"paths",
 	{

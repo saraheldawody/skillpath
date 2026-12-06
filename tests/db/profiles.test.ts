@@ -5,9 +5,10 @@ import {
 	createProfile,
 	getProfile,
 	replaceSkills,
+	saveGapChoice,
 	setGoal,
 } from "../../src/db/profiles.js";
-import { profileSkills, profiles } from "../../src/db/schema.js";
+import { gapChoices, profileSkills, profiles } from "../../src/db/schema.js";
 import type { Goal, NewProfile } from "../../src/domain/profile.js";
 
 const missingId = "0b6a3f1e-8c1d-4a52-9f3e-2b7c9d4e5f60";
@@ -34,7 +35,7 @@ describe("createProfile", () => {
 	it("stores the profile and returns it with a new UUID", () => {
 		const profile = createProfile(db, sam);
 
-		expect(profile).toEqual({ id: expect.any(String), ...sam });
+		expect(profile).toEqual({ id: expect.any(String), ...sam, gapChoices: [] });
 		expect(profile.id).toMatch(
 			/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
 		);
@@ -66,7 +67,7 @@ describe("getProfile", () => {
 	it("reads back the profile, with skills in the order they were given", () => {
 		const { id } = createProfile(db, sam);
 
-		expect(getProfile(db, id)).toEqual({ id, ...sam });
+		expect(getProfile(db, id)).toEqual({ id, ...sam, gapChoices: [] });
 	});
 
 	it("returns undefined for an id that does not exist", () => {
@@ -86,7 +87,12 @@ describe("replaceSkills", () => {
 		const { id } = createProfile(db, sam);
 		const skills = [{ skillId: 33, level: 1 }];
 
-		expect(replaceSkills(db, id, skills)).toEqual({ id, ...sam, skills });
+		expect(replaceSkills(db, id, skills)).toEqual({
+			id,
+			...sam,
+			skills,
+			gapChoices: [],
+		});
 		expect(getProfile(db, id)?.skills).toEqual(skills);
 	});
 
@@ -136,7 +142,7 @@ describe("setGoal", () => {
 		const { id } = createProfile(db, sam);
 		const goal: Goal = { kind: "stack", skillIds: [26, 33] };
 
-		expect(setGoal(db, id, goal)).toEqual({ id, ...sam, goal });
+		expect(setGoal(db, id, goal)).toEqual({ id, ...sam, goal, gapChoices: [] });
 		expect(getProfile(db, id)?.goal).toEqual(goal);
 	});
 
@@ -153,5 +159,50 @@ describe("setGoal", () => {
 		expect(
 			setGoal(db, missingId, { kind: "role", roleId: "devops" }),
 		).toBeUndefined();
+	});
+});
+
+describe("saveGapChoice", () => {
+	it("saves a choice and returns the profile with it", () => {
+		const { id } = createProfile(db, sam);
+		const choice = { choice: "add", skillId: 33, targetLevel: 2 } as const;
+
+		expect(saveGapChoice(db, id, choice)).toEqual({
+			id,
+			...sam,
+			gapChoices: [choice],
+		});
+		expect(getProfile(db, id)?.gapChoices).toEqual([choice]);
+	});
+
+	it("replaces an earlier choice for the same skill and keeps its place", () => {
+		const { id } = createProfile(db, sam);
+		saveGapChoice(db, id, { choice: "add", skillId: 33, targetLevel: 2 });
+		saveGapChoice(db, id, { choice: "remove", skillId: 26 });
+
+		saveGapChoice(db, id, { choice: "remove", skillId: 33 });
+		saveGapChoice(db, id, { choice: "add", skillId: 26, targetLevel: 5 });
+
+		expect(getProfile(db, id)?.gapChoices).toEqual([
+			{ choice: "remove", skillId: 33 },
+			{ choice: "add", skillId: 26, targetLevel: 5 },
+		]);
+		expect(db.select().from(gapChoices).all()).toHaveLength(2);
+	});
+
+	it("leaves other profiles alone", () => {
+		const first = createProfile(db, sam);
+		const second = createProfile(db, sam);
+
+		saveGapChoice(db, first.id, { choice: "remove", skillId: 26 });
+
+		expect(getProfile(db, second.id)?.gapChoices).toEqual([]);
+	});
+
+	it("returns undefined and writes nothing for an id that does not exist", () => {
+		expect(
+			saveGapChoice(db, missingId, { choice: "remove", skillId: 26 }),
+		).toBeUndefined();
+		expect(db.select().from(gapChoices).all()).toEqual([]);
 	});
 });

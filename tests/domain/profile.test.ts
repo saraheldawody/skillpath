@@ -17,6 +17,10 @@ const valid = {
 		{ customName: "Deno", level: 2 },
 	],
 	goal: { kind: "role", roleId: "backend-ts" },
+	gapChoices: [
+		{ choice: "add", skillId: 33, targetLevel: 2 },
+		{ choice: "remove", skillId: 26 },
+	],
 };
 
 const accepts = (value: unknown): boolean =>
@@ -108,6 +112,7 @@ describe("profileSchema", () => {
 			{ label: "1 hour a week", patch: { weeklyHours: 1 } },
 			{ label: "168 hours a week", patch: { weeklyHours: 168 } },
 			{ label: "no skills", patch: { skills: [] } },
+			{ label: "no gap choices", patch: { gapChoices: [] } },
 			{ label: "level 1", patch: skill({ skillId: 7, level: 1 }) },
 			{ label: "level 5", patch: skill({ skillId: 7, level: 5 }) },
 			{
@@ -174,6 +179,25 @@ describe("profileSchema", () => {
 				patch: { goal: { kind: "project", description: "A chat app" } },
 			},
 			{ label: "an extra field", patch: { email: "sam@example.com" } },
+			{ label: "no gap choices field", patch: { gapChoices: undefined } },
+			{
+				label: "an add choice with no target level",
+				patch: { gapChoices: [{ choice: "add", skillId: 33 }] },
+			},
+			{
+				label: "an add choice with target level 6",
+				patch: { gapChoices: [{ choice: "add", skillId: 33, targetLevel: 6 }] },
+			},
+			{
+				label: "a remove choice with a target level",
+				patch: {
+					gapChoices: [{ choice: "remove", skillId: 33, targetLevel: 2 }],
+				},
+			},
+			{
+				label: "an unknown choice",
+				patch: { gapChoices: [{ choice: "skip", skillId: 33 }] },
+			},
 		])("rejects $label", ({ patch }) => {
 			expect(accepts({ ...valid, ...patch })).toBe(false);
 		});
@@ -201,8 +225,8 @@ describe("profileSchema", () => {
 });
 
 describe("newProfileSchema", () => {
-	it("is a profile without the id", () => {
-		const { id, ...newProfile } = valid;
+	it("is a profile without the id and the gap choices", () => {
+		const { id, gapChoices, ...newProfile } = valid;
 
 		expect(newProfileSchema.parse(newProfile)).toEqual(newProfile);
 		expect(newProfileSchema.safeParse(valid).success).toBe(false);

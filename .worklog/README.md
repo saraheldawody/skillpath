@@ -92,7 +92,7 @@ Copy the block below once per decision.
 - **Choice:** the API, plus a small web page that uses it.
 - **Why:** the video needs a clear screen, and the API stays the core, so the logic and its tests live behind it. Trade-off: the page is extra code to build and keep working.
 - **Agent's role:** I gave the agent the options and my choice to log. There is no web page yet. TODO(Sarah): add how you chose between the options and how you steered the agent, if you did.
-- **Commits:**
+- **Commits:** `b92564e`
 - **Looking back:**
 
 ### D4. Goals to required skills: hand-made role and prereq files + graph
@@ -116,7 +116,7 @@ Copy the block below once per decision.
 - **Choice:** (c). Four tables: profiles, profile_skills, paths and path_steps. The goal is one JSON column, checked by a Zod discriminated union.
 - **Why:** the lists get database checks (level 1 to 5, exactly one of skill id and custom name, no skill twice in a profile, rows deleted with their profile or path) and can be queried. The goal is always read and written whole and its shape depends on its kind, so one JSON column keeps it in one place, and filling the project goal's skill ids on day 3 needs no migration. Trade-off: the database cannot check inside the goal, so it is parsed with Zod on every read.
 - **Agent's role:** the agent proposed the three options with trade-offs, recommended (c) and drafted the tables. I chose (c) and approved the tables without changes. Before coding, the agent found that the SQLite driver crashes on Node 20 and works on Node 24. TODO(Sarah): add how you steered the agent here, if you did.
-- **Commits:** `3c0f285`
+- **Commits:** `3c0f285`, `b92564e`
 - **Looking back:**
 
 ### D6. Node version: pnpm downloads Node 24 for the project
@@ -140,6 +140,18 @@ Copy the block below once per decision.
 - **Choice:** (b). tsconfig.json type-checks src and tests without writing files; tsconfig.build.json builds only src into dist.
 - **Why:** src/ holds only app code and dist/ only what the app runs. Trade-off: longer imports in tests (../../src/...), each test sits further from its code, and there are two tsconfig files.
 - **Agent's role:** I asked the agent to move the tests into a separate folder and cover all test scenarios. The agent moved the files with git mv, split the tsconfig so tests are still type-checked, and added tests for limits, bad input, missing records, all-or-nothing writes and server start-up. While probing edge cases it found that an upper-case profile id passed validation but returned 404, and fixed it. It checked the new tests by breaking the code on purpose and confirming a test failed each time. TODO(Sarah): add why you chose a separate folder and how you steered the agent, if you did.
+- **Commits:** `5eff432`, `b92564e`
+- **Looking back:**
+
+### D8. Gap choices: one table, one row per skill
+
+- **When:** day 3
+- **Area:** data
+- **Context:** users can add a skill to their gap or remove one from it. These choices are saved on the profile, so the gap stays the same the next time it is computed.
+- **Options considered:** (a) a gap_choices table with one row per profile and skill: an add with a target level, or a remove; (b) a JSON column on profiles with an added list and a removed list; (c) two tables, one for added and one for removed skills.
+- **Choice:** (a). Choosing again for the same skill replaces the row, so the latest choice wins.
+- **Why:** it follows D5 (lists in tables). The database checks the choice, the level range and one row per skill, and deletes the rows with the profile. With (b) the database checks nothing inside the JSON, and with (c) a skill could be in both tables. Trade-off: one more table and migration.
+- **Agent's role:** the agent proposed the three options with trade-offs and recommended (a). It also wrote down how it read the gap rules (the smart rule goes up the chain, a goal skill beats a prerequisite, removing a goal skill also drops the prerequisites only it needed, custom names are matched to graph skills). I chose (a) and confirmed the rules. The agent's tests caught a bug in its first database check: SQLite let an add with no target level through, because a check that comes out NULL passes. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:**
 - **Looking back:**
 
