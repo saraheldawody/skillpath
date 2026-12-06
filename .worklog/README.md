@@ -184,7 +184,7 @@ The first command should list the commits for that decision. The second should s
 - **Choice:** (a). Blank values count as unset and get the defaults (`anthropic`, `claude-opus-5-5`, 15000 ms, no fault). The key sits in a wrapper that prints as `[hidden]`, and error messages never repeat a value.
 - **Why:** a typo shows up at start-up instead of hiding. `LLM_FAULT` exists to prove the fallbacks work: with (b) a typo turns AI off, with (c) no fault is injected, and either way the fallback test seems to pass. Bad data files already stop start-up the same way. Trade-off: a bad AI setting also stops the features that don't use AI.
 - **Agent's role:** the agent took the key name from the starter's `.env.example` (the AI SDK's Anthropic provider reads the same name), proposed the three options and recommended (a); I chose (a). Its tests check that the key never shows up in JSON, inspect output, error messages, a real Fastify log line or the server's output. Breaking each rule on purpose showed one gap (the key stored as a plain property), so the agent added a test for it. TODO(Sarah): add how you steered the agent here, if you did.
-- **Commits:**
+- **Commits:** `acf5055`
 - **Looking back:**
 
 ## Anything else

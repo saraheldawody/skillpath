@@ -1,0 +1,34 @@
+import type { z } from "zod";
+
+// The app's own small AI interface. Every AI feature talks to an LlmClient and
+// gets back a result, never an exception, so each caller has to handle failure
+// and use its non-LLM fallback.
+
+/** Why an LLM call gave no usable value. */
+export type LlmError =
+	| { readonly kind: "timeout" }
+	| { readonly kind: "rate-limit" }
+	| { readonly kind: "provider-down" }
+	/** The model answered, but the answer did not match the schema. */
+	| { readonly kind: "invalid-output"; readonly detail: string }
+	/** Calls are paused for a while after too many failures in a row. */
+	| { readonly kind: "circuit-open" }
+	/** AI is off: no API key is set (D12). */
+	| { readonly kind: "disabled" };
+
+/** A value, or the reason there is none. TypeScript allows `value` only after checking `ok`. */
+export type LlmResult<T> =
+	| { readonly ok: true; readonly value: T }
+	| { readonly ok: false; readonly error: LlmError };
+
+export type LlmRequest<T> = {
+	/** Every answer is parsed with this schema; a mismatch is an invalid-output error. */
+	readonly schema: z.ZodType<T>;
+	readonly system: string;
+	readonly prompt: string;
+};
+
+export interface LlmClient {
+	/** Never rejects: every failure comes back as `{ ok: false, error }`. */
+	generate<T>(req: LlmRequest<T>): Promise<LlmResult<T>>;
+}
