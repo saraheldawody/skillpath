@@ -1,5 +1,5 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
-import { z } from "zod";
+import type { z } from "zod";
 import type { Db } from "../db/client.js";
 import {
 	createProfile,
@@ -17,25 +17,9 @@ import {
 	unknownGoalRefs,
 	unknownSkillRefs,
 } from "../domain/profile.js";
+import { notFound, notFoundSchema, profileParams } from "./shared.js";
 
 export type ProfileRoutesOptions = { db: Db; dataset: Dataset };
-
-// Stored ids are lower case; a UUID typed in upper case is the same id.
-const params = z.strictObject({ id: z.uuid().toLowerCase() });
-
-const notFoundSchema = z.strictObject({
-	statusCode: z.literal(404),
-	error: z.literal("Not Found"),
-	message: z.string(),
-});
-
-function notFound(id: string) {
-	return {
-		statusCode: 404,
-		error: "Not Found",
-		message: `profile ${id} does not exist`,
-	} as const;
-}
 
 /** Turns unknown skill and role ids into Zod issues, so they become 400s like any other bad body. */
 function addIssues(
@@ -87,7 +71,7 @@ export const profileRoutes: FastifyPluginAsyncZod<
 		"/profiles/:id",
 		{
 			schema: {
-				params,
+				params: profileParams,
 				response: { 200: profileSchema, 404: notFoundSchema },
 			},
 		},
@@ -102,7 +86,7 @@ export const profileRoutes: FastifyPluginAsyncZod<
 		"/profiles/:id/skills",
 		{
 			schema: {
-				params,
+				params: profileParams,
 				body: skillsBody,
 				response: { 200: profileSchema, 404: notFoundSchema },
 			},
@@ -118,7 +102,7 @@ export const profileRoutes: FastifyPluginAsyncZod<
 		"/profiles/:id/goal",
 		{
 			schema: {
-				params,
+				params: profileParams,
 				body: goalBody,
 				response: { 200: profileSchema, 404: notFoundSchema },
 			},
