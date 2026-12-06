@@ -1,12 +1,12 @@
 import { z } from "zod";
+import * as field from "./fields.js";
 
-const skillId = z.number().int().positive();
 const skillName = z.string().min(1);
 
 export const skillSchema = z.strictObject({
-	id: skillId,
+	id: field.skillId,
 	name: skillName,
-	parent_id: skillId.nullable(),
+	parent_id: field.skillId.nullable(),
 });
 
 export const roleSchema = z.strictObject({
@@ -15,18 +15,18 @@ export const roleSchema = z.strictObject({
 	skills: z
 		.array(
 			z.strictObject({
-				skillId,
+				skillId: field.skillId,
 				skillName,
-				level: z.number().int().min(1).max(5),
+				level: field.level,
 			}),
 		)
 		.min(1),
 });
 
 export const prereqSchema = z.strictObject({
-	before: skillId,
+	before: field.skillId,
 	beforeName: skillName,
-	after: skillId,
+	after: field.skillId,
 	afterName: skillName,
 });
 
@@ -34,7 +34,7 @@ export const estimatesSchema = z.strictObject({
 	defaultHoursPerLevel: z.number().positive(),
 	overrides: z.array(
 		z.strictObject({
-			skillId,
+			skillId: field.skillId,
 			skillName,
 			hoursPerLevel: z.number().positive(),
 		}),

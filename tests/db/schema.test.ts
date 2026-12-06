@@ -8,6 +8,8 @@ import {
 	profileSkills,
 	profiles,
 } from "../../src/db/schema.js";
+import { gapReasons } from "../../src/domain/gap.js";
+import { stepStatuses } from "../../src/domain/path.js";
 
 let db: Db;
 
@@ -357,6 +359,21 @@ describe("database schema", () => {
 					),
 				),
 			).toBe(`CHECK constraint failed: ${check}`);
+		});
+
+		it("accepts every gap reason and step status the domain uses", () => {
+			const pathId = insertPath(insertProfile());
+			const rows = gapReasons.flatMap((reason) =>
+				stepStatuses.map((status) => ({ reason, status })),
+			);
+
+			db.insert(pathSteps)
+				.values(
+					rows.map((row, i) => ({ ...step(pathId), ...row, position: i + 1 })),
+				)
+				.run();
+
+			expect(db.select().from(pathSteps).all()).toHaveLength(rows.length);
 		});
 
 		it("rejects two steps at the same position in one path", () => {

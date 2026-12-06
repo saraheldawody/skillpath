@@ -6,7 +6,13 @@ import {
 	text,
 	uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import { gapReasons } from "../domain/gap.js";
+import { stepStatuses } from "../domain/path.js";
 import type { Goal } from "../domain/profile.js";
+
+/** Allowed values as an SQL list: 'todo', 'done', 'skipped'. The values are constants, never user input. */
+const sqlList = (values: readonly string[]) =>
+	sql.raw(values.map((value) => `'${value}'`).join(", "));
 
 // Skill ids point into data/skills.json, not into a table, so they have no
 // foreign key. The app checks them against the skill graph.
@@ -128,12 +134,8 @@ export const pathSteps = sqliteTable(
 		fromLevel: integer("from_level").notNull(),
 		toLevel: integer("to_level").notNull(),
 		hours: integer("hours").notNull(),
-		reason: text("reason", {
-			enum: ["goal", "prerequisite", "added-by-user"],
-		}).notNull(),
-		status: text("status", { enum: ["todo", "done", "skipped"] })
-			.notNull()
-			.default("todo"),
+		reason: text("reason", { enum: gapReasons }).notNull(),
+		status: text("status", { enum: stepStatuses }).notNull().default("todo"),
 	},
 	(t) => [
 		check("path_steps_position_positive", sql`${t.position} >= 1`),
@@ -143,11 +145,11 @@ export const pathSteps = sqliteTable(
 		check("path_steps_hours_positive", sql`${t.hours} > 0`),
 		check(
 			"path_steps_reason_values",
-			sql`${t.reason} IN ('goal', 'prerequisite', 'added-by-user')`,
+			sql`${t.reason} IN (${sqlList(gapReasons)})`,
 		),
 		check(
 			"path_steps_status_values",
-			sql`${t.status} IN ('todo', 'done', 'skipped')`,
+			sql`${t.status} IN (${sqlList(stepStatuses)})`,
 		),
 		uniqueIndex("path_steps_path_position_unique").on(t.pathId, t.position),
 	],

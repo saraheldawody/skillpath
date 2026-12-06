@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Role } from "./data.js";
+import * as field from "./fields.js";
 import type { SkillGraph } from "./graph.js";
 import type { Goal, Profile, ProfileSkill } from "./profile.js";
 
@@ -8,12 +9,15 @@ export const defaultTargetLevel = 3;
 /** Target level for the parent skills of a target: "to learn React you need some JavaScript". */
 export const prerequisiteLevel = 2;
 
+/** Why a skill is in the gap. The database checks path steps against the same list. */
+export const gapReasons = ["goal", "prerequisite", "added-by-user"] as const;
+
 export const gapItemSchema = z.strictObject({
-	skillId: z.number().int().positive(),
+	skillId: field.skillId,
 	skillName: z.string(),
-	currentLevel: z.number().int().min(0).max(5),
-	targetLevel: z.number().int().min(1).max(5),
-	reason: z.enum(["goal", "prerequisite", "added-by-user"]),
+	currentLevel: field.currentLevel,
+	targetLevel: field.level,
+	reason: z.enum(gapReasons),
 });
 
 export type GapItem = z.infer<typeof gapItemSchema>;
@@ -23,11 +27,11 @@ export type GapReason = GapItem["reason"];
 export type GapData = { graph: SkillGraph; roles: readonly Role[] };
 
 /** When a skill is wanted for several reasons, the strongest one is shown. */
-const strength: Record<GapReason, number> = {
+const strength = {
 	goal: 3,
 	"added-by-user": 2,
 	prerequisite: 1,
-};
+} as const satisfies Record<GapReason, number>;
 
 /**
  * The user's level in each graph skill they know, directly or through a

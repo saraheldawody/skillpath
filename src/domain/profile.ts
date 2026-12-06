@@ -1,13 +1,14 @@
 import { z } from "zod";
 import type { Dataset } from "./data.js";
-
-const skillId = z.number().int().positive();
-const level = z.number().int().min(1).max(5);
+import * as field from "./fields.js";
 
 /** A skill the person has: a graph skill by id, or a custom name for skills not in the graph. */
 export const profileSkillSchema = z.union([
-	z.strictObject({ skillId, level }),
-	z.strictObject({ customName: z.string().trim().min(1).max(100), level }),
+	z.strictObject({ skillId: field.skillId, level: field.level }),
+	z.strictObject({
+		customName: z.string().trim().min(1).max(100),
+		level: field.level,
+	}),
 ]);
 
 /** A person's skill list. A skill may appear once: graph skills by id, custom names ignoring case. */
@@ -35,13 +36,13 @@ export const goalSchema = z.discriminatedUnion("kind", [
 	z.strictObject({ kind: z.literal("role"), roleId: z.string().min(1) }),
 	z.strictObject({
 		kind: z.literal("stack"),
-		skillIds: z.array(skillId).min(1),
+		skillIds: z.array(field.skillId).min(1),
 	}),
 	z.strictObject({
 		kind: z.literal("project"),
 		description: z.string().trim().min(1).max(2000),
 		// Empty for now; free-text goals get matched to skills on day 3.
-		skillIds: z.array(skillId),
+		skillIds: z.array(field.skillId),
 	}),
 ]);
 
@@ -49,15 +50,19 @@ export const goalSchema = z.discriminatedUnion("kind", [
 export const newProfileSchema = z.strictObject({
 	name: z.string().trim().min(1).max(100),
 	yearsOfExperience: z.number().int().min(0).max(60),
-	weeklyHours: z.number().int().min(1).max(168),
+	weeklyHours: field.weeklyHours,
 	skills: profileSkillsSchema,
 	goal: goalSchema,
 });
 
 /** A skill the user added to their gap, or removed from it. */
 export const gapChoiceSchema = z.discriminatedUnion("choice", [
-	z.strictObject({ choice: z.literal("add"), skillId, targetLevel: level }),
-	z.strictObject({ choice: z.literal("remove"), skillId }),
+	z.strictObject({
+		choice: z.literal("add"),
+		skillId: field.skillId,
+		targetLevel: field.level,
+	}),
+	z.strictObject({ choice: z.literal("remove"), skillId: field.skillId }),
 ]);
 
 /** A stored profile. Gap choices start empty and change through the gap routes. */
@@ -77,7 +82,7 @@ export type Profile = z.infer<typeof profileSchema>;
 export type RefIssue = { path: (string | number)[]; message: string };
 
 /** Ids that are not positive integers are left to the schema, so each problem is reported once. */
-const isSkillId = (id: number): boolean => Number.isInteger(id) && id > 0;
+const isSkillId = (id: number): boolean => field.skillId.safeParse(id).success;
 
 /** Graph skills in the list that are not in skills.json. Custom names are not checked. */
 export function unknownSkillRefs(

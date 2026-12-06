@@ -1,25 +1,29 @@
 import { z } from "zod";
 import type { Estimates, Prereq } from "./data.js";
+import * as field from "./fields.js";
 import { type GapItem, gapItemSchema } from "./gap.js";
 import type { SkillGraph } from "./graph.js";
 import { goalSchema } from "./profile.js";
 
 export const pathStepSchema = z.strictObject({
-	skillId: z.number().int().positive(),
-	fromLevel: z.number().int().min(0).max(5),
-	toLevel: z.number().int().min(1).max(5),
+	skillId: field.skillId,
+	fromLevel: field.currentLevel,
+	toLevel: field.level,
 	hours: z.number().int().positive(),
 	reason: gapItemSchema.shape.reason,
 });
 
-export const stepStatusSchema = z.enum(["todo", "done", "skipped"]);
+/** Where the user is with a step. The database checks path steps against the same list. */
+export const stepStatuses = ["todo", "done", "skipped"] as const;
+
+export const stepStatusSchema = z.enum(stepStatuses);
 
 /** A path as it is saved: steps get a position and a status, and the plan keeps its goal and weekly hours. */
 export const savedPathSchema = z.strictObject({
 	id: z.uuid(),
 	createdAt: z.iso.datetime(),
 	goal: goalSchema,
-	weeklyHours: z.number().int().min(1).max(168),
+	weeklyHours: field.weeklyHours,
 	totalHours: z.number().int().min(0),
 	weeks: z.number().int().min(0),
 	steps: z.array(
