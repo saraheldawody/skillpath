@@ -40,7 +40,7 @@ describe("profileSchema", () => {
 			expect(
 				accepts({
 					...valid,
-					goal: { kind: "project", description: "A chat app", skillIds: [] },
+					goal: { kind: "project", description: "A chat app", skills: [] },
 				}),
 			).toBe(true);
 		});
@@ -166,16 +166,16 @@ describe("profileSchema", () => {
 			},
 			{
 				label: "a project goal with an empty description",
-				patch: { goal: { kind: "project", description: " ", skillIds: [] } },
+				patch: { goal: { kind: "project", description: " ", skills: [] } },
 			},
 			{
 				label: "a project goal with a description of 2001 characters",
 				patch: {
-					goal: { kind: "project", description: long(2001), skillIds: [] },
+					goal: { kind: "project", description: long(2001), skills: [] },
 				},
 			},
 			{
-				label: "a project goal with no skillIds field",
+				label: "a project goal with no skills field",
 				patch: { goal: { kind: "project", description: "A chat app" } },
 			},
 			{ label: "an extra field", patch: { email: "sam@example.com" } },
@@ -299,9 +299,24 @@ describe("reference checks", () => {
 		]);
 		expect(
 			unknownGoalRefs(
-				{ kind: "project", description: "A chat app", skillIds: [] },
+				{ kind: "project", description: "A chat app", skills: [] },
 				dataset,
 			),
 		).toEqual([]);
+		expect(
+			unknownGoalRefs(
+				{
+					kind: "project",
+					description: "A chat app",
+					skills: [
+						{ skillId: 9999, level: 2 },
+						{ skillId: 7, level: 4 },
+					],
+				},
+				dataset,
+			),
+		).toEqual([
+			{ path: ["skills", 0, "skillId"], message: "skill 9999 does not exist" },
+		]);
 	});
 });

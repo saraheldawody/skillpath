@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Db, openDatabase } from "../../src/db/client.js";
 import { getLatestPath, type PathPlan, savePath } from "../../src/db/paths.js";
@@ -129,6 +130,18 @@ describe("getLatestPath", () => {
 		setGoal(db, profileId, { kind: "role", roleId: "devops" });
 
 		expect(getLatestPath(db, profileId)?.goal).toEqual(plan.goal);
+	});
+
+	it("reads a project goal saved with skillIds as skills at level 3 (D18)", () => {
+		savePath(db, profileId, plan);
+		const old = { kind: "project", description: "A chat app", skillIds: [13] };
+		db.run(sql`UPDATE paths SET goal = ${JSON.stringify(old)}`);
+
+		expect(getLatestPath(db, profileId)?.goal).toEqual({
+			kind: "project",
+			description: "A chat app",
+			skills: [{ skillId: 13, level: 3 }],
+		});
 	});
 
 	it("returns undefined for a profile with no path", () => {

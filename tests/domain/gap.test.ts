@@ -132,18 +132,29 @@ describe("computeGap", () => {
 
 	it("wants nothing for a project goal whose skills are not chosen yet", () => {
 		const gap = gapFor({
-			goal: { kind: "project", description: "A chat app", skillIds: [] },
+			goal: { kind: "project", description: "A chat app", skills: [] },
 		});
 
 		expect(gap).toEqual([]);
 	});
 
-	it("wants the skills of a project goal at level 3 once they are chosen", () => {
+	it("wants the skills of a project goal at their own levels once they are chosen (D18)", () => {
 		const gap = gapFor({
-			goal: { kind: "project", description: "A chat app", skillIds: [13] },
+			goal: {
+				kind: "project",
+				description: "A chat app",
+				skills: [
+					{ skillId: 13, level: 2 },
+					{ skillId: 9, level: 4 },
+				],
+			},
 		});
 
-		expect(brief(gap)).toEqual(["Docker 0->3 goal"]);
+		expect(brief(gap)).toEqual([
+			"Docker 0->2 goal",
+			"JavaScript 0->2 prerequisite",
+			"React.js 0->4 goal",
+		]);
 	});
 
 	it("gives a parent wanted by several targets once", () => {

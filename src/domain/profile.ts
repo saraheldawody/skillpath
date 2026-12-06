@@ -41,8 +41,11 @@ export const goalSchema = z.discriminatedUnion("kind", [
 	z.strictObject({
 		kind: z.literal("project"),
 		description: z.string().trim().min(1).max(2000),
-		// Empty for now; free-text goals get matched to skills on day 3.
-		skillIds: z.array(field.skillId),
+		// The skills the description needs, each with its target level (D18).
+		// Empty until the user confirms them.
+		skills: z.array(
+			z.strictObject({ skillId: field.skillId, level: field.level }),
+		),
 	}),
 ]);
 
@@ -120,9 +123,16 @@ export function unknownGoalRefs(
 			},
 		];
 	}
-	return goal.skillIds.flatMap((id, i) =>
+	const ids =
+		goal.kind === "stack"
+			? goal.skillIds.map((id, i) => ({ id, path: ["skillIds", i] }))
+			: goal.skills.map((s, i) => ({
+					id: s.skillId,
+					path: ["skills", i, "skillId"],
+				}));
+	return ids.flatMap(({ id, path }) =>
 		!isSkillId(id) || dataset.skillsById.has(id)
 			? []
-			: [{ path: ["skillIds", i], message: `skill ${id} does not exist` }],
+			: [{ path, message: `skill ${id} does not exist` }],
 	);
 }

@@ -4,7 +4,7 @@ import * as field from "./fields.js";
 import type { SkillGraph } from "./graph.js";
 import type { Goal, Profile, ProfileSkill } from "./profile.js";
 
-/** Target level for skills from a stack or project goal, and for skills the user adds. */
+/** Target level when none is given: skills from a stack goal, and skills the user adds. */
 export const defaultTargetLevel = 3;
 /** Target level for the parent skills of a target: "to learn React you need some JavaScript". */
 export const prerequisiteLevel = 2;
@@ -139,13 +139,19 @@ export function computeGap(
 
 type Target = { skillId: number; targetLevel: number; reason: GapReason };
 
+function roleSkills(roleId: string, roles: readonly Role[]): Role["skills"] {
+	const role = roles.find((r) => r.id === roleId);
+	if (role === undefined) {
+		throw new Error(`role "${roleId}" is not in roles.json`);
+	}
+	return role.skills;
+}
+
 function goalTargets(goal: Goal, roles: readonly Role[]): Target[] {
-	if (goal.kind === "role") {
-		const role = roles.find((r) => r.id === goal.roleId);
-		if (role === undefined) {
-			throw new Error(`role "${goal.roleId}" is not in roles.json`);
-		}
-		return role.skills.map((s) => ({
+	if (goal.kind === "role" || goal.kind === "project") {
+		const skills =
+			goal.kind === "role" ? roleSkills(goal.roleId, roles) : goal.skills;
+		return skills.map((s) => ({
 			skillId: s.skillId,
 			targetLevel: s.level,
 			reason: "goal",

@@ -74,6 +74,20 @@ describe("getProfile", () => {
 		expect(getProfile(db, missingId)).toBeUndefined();
 	});
 
+	it("reads a project goal saved with skillIds as skills at level 3 (D18)", () => {
+		const { id } = createProfile(db, sam);
+		const old = { kind: "project", description: "A chat app", skillIds: [13] };
+		db.run(
+			sql`UPDATE profiles SET goal = ${JSON.stringify(old)} WHERE id = ${id}`,
+		);
+
+		expect(getProfile(db, id)?.goal).toEqual({
+			kind: "project",
+			description: "A chat app",
+			skills: [{ skillId: 13, level: 3 }],
+		});
+	});
+
 	it("throws if the stored goal is not a valid goal", () => {
 		const { id } = createProfile(db, sam);
 		db.run(sql`UPDATE profiles SET goal = '{"kind":"job"}' WHERE id = ${id}`);

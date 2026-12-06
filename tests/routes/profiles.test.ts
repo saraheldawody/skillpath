@@ -22,7 +22,7 @@ const newProfile = {
 const goals = {
 	role: { kind: "role", roleId: "devops" },
 	stack: { kind: "stack", skillIds: [26, 33] },
-	project: { kind: "project", description: "A chat app", skillIds: [] },
+	project: { kind: "project", description: "A chat app", skills: [] },
 };
 
 let app: ReturnType<typeof buildApp>;
@@ -453,7 +453,7 @@ describe("PUT /profiles/:id/goal", () => {
 		},
 		{
 			label: "a project goal with an empty description",
-			body: { kind: "project", description: "  ", skillIds: [] },
+			body: { kind: "project", description: "  ", skills: [] },
 			message: "body/description",
 		},
 		{
@@ -465,6 +465,32 @@ describe("PUT /profiles/:id/goal", () => {
 			label: "a stack goal skill that is not in skills.json",
 			body: { kind: "stack", skillIds: [26, 9999] },
 			message: "body/skillIds/1 skill 9999 does not exist",
+		},
+		{
+			label: "a project goal skill that is not in skills.json",
+			body: {
+				kind: "project",
+				description: "A chat app",
+				skills: [
+					{ skillId: 26, level: 3 },
+					{ skillId: 9999, level: 3 },
+				],
+			},
+			message: "body/skills/1/skillId skill 9999 does not exist",
+		},
+		{
+			label: "a project goal skill at level 6",
+			body: {
+				kind: "project",
+				description: "A chat app",
+				skills: [{ skillId: 26, level: 6 }],
+			},
+			message: "body/skills/0/level",
+		},
+		{
+			label: "a project goal with the old skillIds field",
+			body: { kind: "project", description: "A chat app", skillIds: [26] },
+			message: "body",
 		},
 		{ label: "no body", body: undefined, message: "body/" },
 	])(

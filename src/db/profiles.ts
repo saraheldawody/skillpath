@@ -9,6 +9,7 @@ import {
 } from "../domain/profile.js";
 import type { Db } from "./client.js";
 import { gapChoices, profileSkills, profiles } from "./schema.js";
+import { upgradeStoredGoal } from "./stored-goal.js";
 
 /** The database itself, or a transaction on it. */
 type Conn = Pick<Db, "select" | "insert" | "update" | "delete">;
@@ -145,7 +146,7 @@ function readProfile(conn: Conn, id: string): Profile | undefined {
 				? { skillId: s.skillId, level: s.level }
 				: { customName: s.customName, level: s.level },
 		),
-		goal: row.goal,
+		goal: upgradeStoredGoal(row.goal),
 		gapChoices: choiceRows.map((c) =>
 			c.choice === "add"
 				? { choice: c.choice, skillId: c.skillId, targetLevel: c.targetLevel }

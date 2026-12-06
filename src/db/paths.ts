@@ -9,6 +9,7 @@ import {
 import type { Goal } from "../domain/profile.js";
 import type { Db } from "./client.js";
 import { pathSteps, paths, profiles } from "./schema.js";
+import { upgradeStoredGoal } from "./stored-goal.js";
 
 /** The database itself, or a transaction on it. */
 type Conn = Pick<Db, "select" | "insert">;
@@ -99,7 +100,7 @@ function readPath(conn: Conn, id: string): SavedPath | undefined {
 	return savedPathSchema.parse({
 		id: row.id,
 		createdAt: row.createdAt.toISOString(),
-		goal: row.goal,
+		goal: upgradeStoredGoal(row.goal),
 		weeklyHours: row.weeklyHours,
 		totalHours: row.totalHours,
 		weeks: weeksFor(row.totalHours, row.weeklyHours),

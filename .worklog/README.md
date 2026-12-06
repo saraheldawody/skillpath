@@ -217,6 +217,18 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** by hand; each attempt counts, but only timeout, rate-limit and provider-down, and any other answer resets the count; one trial call, whose success closes the circuit and whose failure opens it for another 60 s. Waits vary by up to 20%, and a call makes at most 4 requests. Each call logs its feature, time, attempts and result kind. One client serves the whole app, so every feature shares the circuit.
 - **Why:** the rules are small and fixed, and LlmResult never throws, while both libraries are built around exceptions. Counting attempts opens the circuit after one fully failed call instead of three (about 2.5 minutes of 15 s timeouts). A trial call notices recovery without 3 more slow failures. Trade-off: we own and test the edge cases, and one call can still take about 47 s when every attempt times out.
 - **Agent's role:** the agent listed the three open points with options and recommended by hand, per attempt and a trial call; I chose all three. It added a required `feature` to each request for the log and shared Fastify's logger with the client. Its tests use the fake client and fake timers, and breaking each rule on purpose made a test fail. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:** `3250f0f`
+- **Looking back:**
+
+### D18. Project goals keep a target level per skill
+
+- **When:** day 3
+- **Area:** data
+- **Context:** a project goal (free text) stored only `skillIds`, all at target level 3. The next step asks the AI for the level (1 to 5) each skill of the goal needs, and the gap and the path should use it.
+- **Options considered:** (a) keep `skillIds` at level 3, and only show the AI's levels and custom skills; (b) store `skills: [{ skillId, level }]`, so the levels become gap targets, as a role's do.
+- **Choice:** (b). Custom skills are still not saved, because the gap and the path need graph skills with hours and prerequisites. A goal saved earlier with `skillIds` is read as skills at level 3, the target it had.
+- **Why:** with (a), the level the AI gives would have no effect. A project goal now works like a role: a list of skills, each with its level. Trade-off: the API's goal shape changes; the goal is stored as JSON, so older goals are upgraded when read instead of by a migration.
+- **Agent's role:** the agent proposed both options and recommended (b); I chose (b). Breaking each change on purpose made a test fail. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:**
 - **Looking back:**
 
