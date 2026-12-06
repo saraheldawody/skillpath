@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { Db } from "./db/client.js";
 import type { Dataset } from "./domain/data.js";
 import { gapRoutes } from "./routes/gap.js";
+import { pathRoutes } from "./routes/path.js";
 import { profileRoutes } from "./routes/profiles.js";
 
 /** What the routes need. The caller opens the database and loads the data files. */
@@ -33,6 +34,7 @@ export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
 
 	app.register(profileRoutes, deps);
 	app.register(gapRoutes, deps);
+	app.register(pathRoutes, deps);
 
 	return app;
 }

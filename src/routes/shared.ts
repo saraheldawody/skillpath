@@ -26,3 +26,11 @@ export function notFound(id: string) {
 export function badRequest(message: string): Error & { statusCode: 400 } {
 	return Object.assign(new Error(message), { statusCode: 400 as const });
 }
+
+/**
+ * A 500 with a clear message, for problems in the data files that the user
+ * cannot fix. Fastify logs it as an error and sends the message.
+ */
+export function serverError(message: string): Error & { statusCode: 500 } {
+	return Object.assign(new Error(message), { statusCode: 500 as const });
+}

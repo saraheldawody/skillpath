@@ -102,12 +102,15 @@ export const paths = sqliteTable(
 			.references(() => profiles.id, { onDelete: "cascade" }),
 		// The goal the path was made for, copied so later profile edits don't change it.
 		goal: text("goal", { mode: "json" }).$type<Goal>().notNull(),
+		// Also copied: the weeks of a saved path stay as they were planned.
+		weeklyHours: integer("weekly_hours").notNull(),
 		totalHours: integer("total_hours").notNull(),
 		createdAt: integer("created_at", { mode: "timestamp" })
 			.notNull()
 			.default(sql`(unixepoch())`),
 	},
 	(t) => [
+		check("paths_weekly_hours_range", sql`${t.weeklyHours} BETWEEN 1 AND 168`),
 		check("paths_total_hours_not_negative", sql`${t.totalHours} >= 0`),
 		check("paths_goal_is_json", sql`json_valid(${t.goal})`),
 	],
@@ -125,7 +128,12 @@ export const pathSteps = sqliteTable(
 		fromLevel: integer("from_level").notNull(),
 		toLevel: integer("to_level").notNull(),
 		hours: integer("hours").notNull(),
-		reason: text("reason"),
+		reason: text("reason", {
+			enum: ["goal", "prerequisite", "added-by-user"],
+		}).notNull(),
+		status: text("status", { enum: ["todo", "done", "skipped"] })
+			.notNull()
+			.default("todo"),
 	},
 	(t) => [
 		check("path_steps_position_positive", sql`${t.position} >= 1`),
@@ -133,6 +141,14 @@ export const pathSteps = sqliteTable(
 		check("path_steps_to_level_range", sql`${t.toLevel} BETWEEN 1 AND 5`),
 		check("path_steps_level_goes_up", sql`${t.toLevel} > ${t.fromLevel}`),
 		check("path_steps_hours_positive", sql`${t.hours} > 0`),
+		check(
+			"path_steps_reason_values",
+			sql`${t.reason} IN ('goal', 'prerequisite', 'added-by-user')`,
+		),
+		check(
+			"path_steps_status_values",
+			sql`${t.status} IN ('todo', 'done', 'skipped')`,
+		),
 		uniqueIndex("path_steps_path_position_unique").on(t.pathId, t.position),
 	],
 );

@@ -1,0 +1,104 @@
+import { asc, desc, eq, sql } from "drizzle-orm";
+import {
+	type Path,
+	type SavedPath,
+	savedPathSchema,
+	weeksFor,
+} from "../domain/path.js";
+import type { Goal } from "../domain/profile.js";
+import type { Db } from "./client.js";
+import { pathSteps, paths, profiles } from "./schema.js";
+
+/** The database itself, or a transaction on it. */
+type Conn = Pick<Db, "select" | "insert">;
+
+/** A built path with the goal and weekly hours it was built for. */
+export type PathPlan = { goal: Goal; weeklyHours: number; path: Path };
+
+/**
+ * Saves a new path for the profile, with every step at "todo". Older paths
+ * are kept (D10). Returns undefined if the profile does not exist.
+ */
+export function savePath(
+	db: Db,
+	profileId: string,
+	plan: PathPlan,
+): SavedPath | undefined {
+	return db.transaction((tx) => {
+		const profile = tx
+			.select({ id: profiles.id })
+			.from(profiles)
+			.where(eq(profiles.id, profileId))
+			.get();
+		if (profile === undefined) return undefined;
+
+		const { id } = tx
+			.insert(paths)
+			.values({
+				profileId,
+				goal: plan.goal,
+				weeklyHours: plan.weeklyHours,
+				totalHours: plan.path.totalHours,
+			})
+			.returning({ id: paths.id })
+			.get();
+		if (plan.path.steps.length > 0) {
+			tx.insert(pathSteps)
+				.values(
+					plan.path.steps.map((step, i) => ({
+						pathId: id,
+						position: i + 1,
+						...step,
+					})),
+				)
+				.run();
+		}
+		return readPath(tx, id);
+	});
+}
+
+/** The profile's newest path, or undefined if it has none. */
+export function getLatestPath(
+	db: Db,
+	profileId: string,
+): SavedPath | undefined {
+	// created_at counts seconds, so two paths can share it; rowid grows with each insert.
+	const newest = db
+		.select({ id: paths.id })
+		.from(paths)
+		.where(eq(paths.profileId, profileId))
+		.orderBy(desc(sql`rowid`))
+		.limit(1)
+		.get();
+	return newest === undefined ? undefined : readPath(db, newest.id);
+}
+
+/** Rows to a SavedPath. Parsed with Zod, because the database cannot check the goal JSON. */
+function readPath(conn: Conn, id: string): SavedPath | undefined {
+	const row = conn.select().from(paths).where(eq(paths.id, id)).get();
+	if (row === undefined) return undefined;
+	const stepRows = conn
+		.select()
+		.from(pathSteps)
+		.where(eq(pathSteps.pathId, id))
+		.orderBy(asc(pathSteps.position))
+		.all();
+
+	return savedPathSchema.parse({
+		id: row.id,
+		createdAt: row.createdAt.toISOString(),
+		goal: row.goal,
+		weeklyHours: row.weeklyHours,
+		totalHours: row.totalHours,
+		weeks: weeksFor(row.totalHours, row.weeklyHours),
+		steps: stepRows.map((s) => ({
+			position: s.position,
+			skillId: s.skillId,
+			fromLevel: s.fromLevel,
+			toLevel: s.toLevel,
+			hours: s.hours,
+			reason: s.reason,
+			status: s.status,
+		})),
+	});
+}

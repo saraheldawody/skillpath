@@ -167,6 +167,18 @@ Copy the block below once per decision.
 - **Commits:**
 - **Looking back:**
 
+### D10. Rebuilding a path keeps the old ones
+
+- **When:** day 3
+- **Area:** data
+- **Context:** POST /profiles/:id/path can run again after the profile changes. Each saved step has a status (todo, done or skipped), so the question was what happens to the path saved before.
+- **Options considered:** (a) keep every path, and GET returns the newest; (b) replace the old path; (c) replace it, but copy each step's status when the skill and levels match.
+- **Choice:** (a). Each path also saves the goal and weekly hours it was built with, so later profile edits don't change a saved plan.
+- **Why:** nothing is lost, and it fits the paths table from D5 as it is. Copying statuses, as in (c), can be added once a route can change a status. Trade-off: old paths pile up, and a rebuilt path starts with every step at todo.
+- **Agent's role:** the agent proposed the three options and recommended (a); I chose (a). drizzle-kit's generated migration for the new columns would have failed (it copied old rows with columns they did not have), so the agent replaced it with one that recreates the two empty path tables. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 
 Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.

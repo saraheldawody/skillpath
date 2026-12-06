@@ -35,6 +35,7 @@ function insertPath(profileId: string): string {
 		.values({
 			profileId,
 			goal: { kind: "role", roleId: "backend-ts" },
+			weeklyHours: 10,
 			totalHours: 16,
 		})
 		.returning({ id: paths.id })
@@ -139,6 +140,7 @@ describe("database schema", () => {
 						fromLevel: 3,
 						toLevel: 3,
 						hours: 8,
+						reason: "goal" as const,
 					})
 					.run(),
 			),
@@ -168,6 +170,7 @@ describe("database schema", () => {
 				fromLevel: 0,
 				toLevel: 2,
 				hours: 16,
+				reason: "goal" as const,
 			})
 			.run();
 
@@ -247,6 +250,26 @@ describe("database schema", () => {
 		expect(db.select().from(profileSkills).all()).toHaveLength(2);
 	});
 
+	it("rejects a path with weekly hours outside 1 to 168", () => {
+		const profileId = insertProfile();
+		const path = {
+			profileId,
+			goal: { kind: "role", roleId: "backend-ts" } as const,
+			totalHours: 16,
+		};
+
+		for (const weeklyHours of [0, 169]) {
+			expect(
+				failure(() =>
+					db
+						.insert(paths)
+						.values({ ...path, weeklyHours })
+						.run(),
+				),
+			).toBe("CHECK constraint failed: paths_weekly_hours_range");
+		}
+	});
+
 	it("rejects a path with negative total hours", () => {
 		const profileId = insertProfile();
 
@@ -257,6 +280,7 @@ describe("database schema", () => {
 					.values({
 						profileId,
 						goal: { kind: "role", roleId: "backend-ts" },
+						weeklyHours: 10,
 						totalHours: -1,
 					})
 					.run(),
@@ -272,6 +296,7 @@ describe("database schema", () => {
 			fromLevel: 0,
 			toLevel: 2,
 			hours: 8,
+			reason: "goal" as const,
 		});
 
 		it.each<{ label: string; patch: object; check: string }>([
@@ -308,6 +333,32 @@ describe("database schema", () => {
 			).toBe(`CHECK constraint failed: ${check}`);
 		});
 
+		it.each<{ label: string; column: string; value: string; check: string }>([
+			{
+				label: "a reason that is not a gap reason",
+				column: "reason",
+				value: "because",
+				check: "path_steps_reason_values",
+			},
+			{
+				label: "a status other than todo, done or skipped",
+				column: "status",
+				value: "started",
+				check: "path_steps_status_values",
+			},
+		])("rejects $label", ({ column, value, check }) => {
+			const pathId = insertPath(insertProfile());
+			db.insert(pathSteps).values(step(pathId)).run();
+
+			expect(
+				failure(() =>
+					db.run(
+						sql`UPDATE path_steps SET ${sql.identifier(column)} = ${value}`,
+					),
+				),
+			).toBe(`CHECK constraint failed: ${check}`);
+		});
+
 		it("rejects two steps at the same position in one path", () => {
 			const pathId = insertPath(insertProfile());
 			db.insert(pathSteps).values(step(pathId)).run();
@@ -324,7 +375,7 @@ describe("database schema", () => {
 			);
 		});
 
-		it("accepts a step from level 0, which means the skill is new", () => {
+		it("accepts a step from level 0 (a new skill), and starts it as todo", () => {
 			const pathId = insertPath(insertProfile());
 
 			db.insert(pathSteps).values(step(pathId)).run();
@@ -332,7 +383,8 @@ describe("database schema", () => {
 			expect(db.select().from(pathSteps).get()).toMatchObject({
 				fromLevel: 0,
 				toLevel: 2,
-				reason: null,
+				reason: "goal",
+				status: "todo",
 			});
 		});
 	});
