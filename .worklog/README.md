@@ -232,6 +232,30 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Commits:**
 - **Looking back:**
 
+### D19. Free-text goals: the AI suggests skills, the user confirms before anything is saved
+
+- **When:** day 3
+- **Area:** agent design
+- **Context:** the role file cannot read a goal such as "I want to build a RAG chatbot for my team". The AI gets the goal and the skill list (id and name only) and answers `{ skills: [{ skillId or null, customName?, level 1-5, why }] }`. Code removes ids that are not in the graph, keeps at most 8 skills, and labels the others "not in skill graph". The question was whether this step also saves the goal.
+- **Options considered:** (a) suggest only: `POST /goals/understand` returns suggestions, and after confirming, the user saves a project goal (D18) with the existing goal route; (b) `POST /profiles/:id/goal/understand` saves the matched skills into the profile's goal at once.
+- **Choice:** (a). The response says how it was made, `source: "ai"` or `"fallback"` (D20); a fallback also carries a message and the roles to pick from. An AI answer with nothing left after the checks falls back too.
+- **Why:** nothing changes without the user's confirmation, which the fallback needs anyway, and it works before a profile exists. Trade-off: two calls instead of one, and the screen sends the confirmed skills back.
+- **Agent's role:** the agent proposed both options and recommended (a); I chose (a). It checked that the AI SDK's Anthropic provider moves the level limits into the schema's description, since structured outputs reject them, and added a test that runs the real provider with a fake fetch. Breaking each check on purpose made a test fail. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:**
+- **Looking back:**
+
+### D20. Fallback: find skill names in the goal's own words
+
+- **When:** day 3
+- **Area:** algorithm
+- **Context:** when the AI is off or fails, a free-text goal still needs skills. The plan: search the goal text with `findSkillByName`, then ask the user to confirm the result or pick a role.
+- **Options considered:** (a) check each phrase of 1 to 3 words, longest first, with names and short names that are everyday words ("go", "next", "react") counting only with a capital letter; (b) the same, without the capital-letter rule; (c) also match typos.
+- **Choice:** (a). Words keep their dots and symbols (".NET", "C#", "Node.js") but lose the punctuation around them. Each skill found is suggested at level 3, in the order it appears, at most 8.
+- **Why:** longest first picks "REST API" over "API", and the capital rule stops "I want to go into backend" from suggesting Golang, as (b) would. (c) adds code and false matches, and the user confirms the list anyway. Trade-off: a capitalised everyday word starting a sentence ("Design a...") still matches, and a lowercase "go" is missed.
+- **Agent's role:** the agent proposed the three options and recommended (a); I chose (a). A test checks that every skill in skills.json is found when written as it is there. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 
 Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.
