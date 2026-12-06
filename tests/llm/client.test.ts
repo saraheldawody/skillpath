@@ -74,6 +74,8 @@ async function typeChecks(client: LlmClient): Promise<void> {
 		expectTypeOf(result.error).toEqualTypeOf<LlmError>();
 		// @ts-expect-error `detail` exists only on invalid-output.
 		result.error.detail;
+		// @ts-expect-error `status` exists only on rejected.
+		result.error.status;
 		if (result.error.kind === "invalid-output") {
 			expectTypeOf(result.error.detail).toEqualTypeOf<string>();
 		}
@@ -93,7 +95,7 @@ async function typeChecks(client: LlmClient): Promise<void> {
 	const noError: LlmResult<number> = { ok: false };
 	// @ts-expect-error invalid-output needs its detail.
 	const noDetail: LlmError = { kind: "invalid-output" };
-	// @ts-expect-error only the six kinds exist.
+	// @ts-expect-error only the seven kinds exist.
 	const unknownKind: LlmError = { kind: "network" };
 	void [mixed, noError, noDetail, unknownKind];
 }
@@ -110,6 +112,8 @@ function describeError(error: LlmError): string {
 			return error.kind;
 		case "invalid-output":
 			return `invalid-output: ${error.detail}`;
+		case "rejected":
+			return `rejected: HTTP ${error.status}`;
 		default: {
 			const unhandled: never = error;
 			return unhandled;
@@ -118,7 +122,7 @@ function describeError(error: LlmError): string {
 }
 
 describe("LlmError", () => {
-	it("has exactly the six kinds, and only invalid-output carries a detail", () => {
+	it("has exactly the seven kinds; invalid-output carries a detail, rejected a status", () => {
 		expect(
 			describeError({
 				kind: "invalid-output",
@@ -126,5 +130,8 @@ describe("LlmError", () => {
 			}),
 		).toBe("invalid-output: text: expected string");
 		expect(describeError({ kind: "circuit-open" })).toBe("circuit-open");
+		expect(describeError({ kind: "rejected", status: 401 })).toBe(
+			"rejected: HTTP 401",
+		);
 	});
 });

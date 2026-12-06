@@ -4,33 +4,6 @@ Record the decisions that shaped your solution, and why you made them. Pick real
 
 Keep it short: a few lines per field is enough. Don't put your name or other personal details in this file.
 
-## Linking decisions to your git history
-
-Every decision must be traceable in your commits. Follow these three rules:
-
-1. **Give each decision an ID**: `D1`, `D2`, `D3`, and so on, in the order you make them.
-2. **Log it when you make it.** Add the entry to this file in the same commit as the first code that carries the decision out, or in an earlier commit. Don't write the log at the end.
-3. **Tag every commit that carries the decision out** with a trailer on the last line of the commit message:
-
-   ```
-   Add retry wrapper for outbound HTTP calls
-
-   Decision: D4
-   ```
-
-   A commit that carries out more than one decision gets one trailer line per decision.
-
-Don't squash, rebase or force-push your history, because that removes the link between this log and your code.
-
-Check your links before you submit:
-
-```
-git log --grep="Decision: D4" --oneline
-git log --oneline -- .worklog/README.md
-```
-
-The first command should list the commits for that decision. The second should show this file growing over the five days, not appearing in one commit at the end.
-
 ## About your build
 
 | | |
@@ -185,6 +158,30 @@ The first command should list the commits for that decision. The second should s
 - **Why:** a typo shows up at start-up instead of hiding. `LLM_FAULT` exists to prove the fallbacks work: with (b) a typo turns AI off, with (c) no fault is injected, and either way the fallback test seems to pass. Bad data files already stop start-up the same way. Trade-off: a bad AI setting also stops the features that don't use AI.
 - **Agent's role:** the agent took the key name from the starter's `.env.example` (the AI SDK's Anthropic provider reads the same name), proposed the three options and recommended (a); I chose (a). Its tests check that the key never shows up in JSON, inspect output, error messages, a real Fastify log line or the server's output. Breaking each rule on purpose showed one gap (the key stored as a plain property), so the agent added a test for it. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:** `acf5055`
+- **Looking back:**
+
+### D13. Object output through generateText, not the deprecated generateObject
+
+- **When:** day 3
+- **Area:** agent setup
+- **Context:** the real LlmClient calls Claude through the Vercel AI SDK and needs a typed object back, parsed with the request's Zod schema. In the installed AI SDK 7.1, `generateObject` (named in the plan) is deprecated, and its first call prints a deprecation warning to the server's output.
+- **Options considered:** (a) `generateObject` as planned; (b) `generateText` with `output: Output.object({ schema })`, the documented replacement.
+- **Choice:** (b). The SDK's own retries are off (`maxRetries: 0`), and each call gets `AbortSignal.timeout(LLM_TIMEOUT_MS)`.
+- **Why:** both send the same request and throw the same errors (only an empty refusal differs), so (b) costs nothing and avoids the warning and a forced migration at the next major version. The request for `claude-opus-5-5` uses native structured output, with no forced tool and no temperature, as that model requires. Trade-off: the code differs from the plan's wording.
+- **Agent's role:** the agent checked the installed SDK's docs and types instead of relying on memory, found the deprecation, and ran the real Anthropic provider against a fake fetch to see the request it sends and the errors it throws. It proposed both options and recommended (b); I chose (b). TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:**
+- **Looking back:**
+
+### D14. A seventh LLM error kind for requests the provider rejects
+
+- **When:** day 3
+- **Area:** error handling
+- **Context:** the plan maps an abort to timeout, HTTP 429 to rate-limit, 5xx or network errors to provider-down and schema failures to invalid-output. Other 4xx answers (a bad request, a bad key, an unknown model, a request that is too large) had no kind.
+- **Options considered:** (a) count them as provider-down and keep the six kinds; (b) add `{ kind: 'rejected'; status }` for 4xx other than 429.
+- **Choice:** (b). Anything the client does not recognise still becomes provider-down, so a call never throws.
+- **Why:** an outage and a request that can never succeed need different handling once retries arrive: retrying a 401 only adds delay, and with (a) a bad key would look like an outage. The status shows the real cause. Trade-off: one more kind for every caller, and for the coming retry and circuit-breaker code, to handle.
+- **Agent's role:** the agent's probe showed that 400, 401 and 404 answers fell outside the planned mapping. It proposed both options and recommended (b); I chose (b). Its tests send each status through the real provider, and breaking each mapping on purpose made a test fail. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:**
 - **Looking back:**
 
 ## Anything else

@@ -14,7 +14,12 @@ export type LlmError =
 	/** Calls are paused for a while after too many failures in a row. */
 	| { readonly kind: "circuit-open" }
 	/** AI is off: no API key is set (D12). */
-	| { readonly kind: "disabled" };
+	| { readonly kind: "disabled" }
+	/**
+	 * The provider refused the request (HTTP 4xx other than 429): a bad key, a
+	 * bad request or an unknown model. Retrying cannot help (D14).
+	 */
+	| { readonly kind: "rejected"; readonly status: number };
 
 /** A value, or the reason there is none. TypeScript allows `value` only after checking `ok`. */
 export type LlmResult<T> =
