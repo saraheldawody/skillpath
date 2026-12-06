@@ -20,7 +20,7 @@ const graph = buildGraph([
 	docker,
 ]);
 
-const names = (skills: Skill[]): string[] => skills.map((s) => s.name);
+const names = (skills: readonly Skill[]): string[] => skills.map((s) => s.name);
 
 describe("getSkill", () => {
 	it("returns the skill with that id", () => {
@@ -86,10 +86,16 @@ describe("children", () => {
 		expect(graph.children(9999)).toEqual([]);
 	});
 
-	it("returns a copy that callers cannot use to change the graph", () => {
-		graph.children(7).pop();
+	it("returns lists that callers cannot change", () => {
+		// Checked by the type checker: each line must be a type error.
+		const change = () => {
+			// @ts-expect-error children() returns a readonly list
+			graph.children(7).pop();
+			// @ts-expect-error ancestors() returns a readonly list
+			graph.ancestors(26).push(javascript);
+		};
 
-		expect(graph.children(7)).toHaveLength(2);
+		expect(change).toBeTypeOf("function");
 	});
 });
 

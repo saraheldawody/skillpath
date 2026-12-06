@@ -38,7 +38,7 @@ const strength: Record<GapReason, number> = {
 export function currentLevels(
 	skills: readonly ProfileSkill[],
 	graph: SkillGraph,
-): Map<number, number> {
+): ReadonlyMap<number, number> {
 	const levels = new Map<number, number>();
 	const raise = (skillId: number, level: number): void => {
 		if (level > (levels.get(skillId) ?? 0)) levels.set(skillId, level);
@@ -102,7 +102,7 @@ export function computeGap(
 
 	for (const target of [...goalTargets(profile.goal, data.roles), ...added]) {
 		if (removed.has(target.skillId)) continue;
-		const ancestors = data.graph.ancestors(target.skillId).reverse();
+		const ancestors = data.graph.ancestors(target.skillId).toReversed();
 		for (const ancestor of ancestors) {
 			want({
 				skillId: ancestor.id,

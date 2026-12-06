@@ -164,7 +164,7 @@ Copy the block below once per decision.
 - **Choice:** (a). When several steps are free: prerequisite steps first, then shorter steps, then the gap's order. The rules also count through skills that are not in the path (Linux before Kubernetes when the user already knows Docker). A cycle in the data returns an error result, and the route answers 500 with the skills it could not order.
 - **Why:** the same gap always gives the same path, it works without the LLM, and every rule can be tested. Trade-off: the order is only as good as the 21 hand-written pairs and the parent links.
 - **Agent's role:** I gave the agent the rules and this choice. The agent checked that the real data has no cycle, wrote down how it read the rules, and I confirmed them. Its tests check the order rules for every real role and for a cycle. TODO(Sarah): add how you steered the agent here, if you did.
-- **Commits:**
+- **Commits:** `95ab84d`, `a6093e8`
 - **Looking back:**
 
 ### D10. Rebuilding a path keeps the old ones
@@ -176,7 +176,7 @@ Copy the block below once per decision.
 - **Choice:** (a). Each path also saves the goal and weekly hours it was built with, so later profile edits don't change a saved plan.
 - **Why:** nothing is lost, and it fits the paths table from D5 as it is. Copying statuses, as in (c), can be added once a route can change a status. Trade-off: old paths pile up, and a rebuilt path starts with every step at todo.
 - **Agent's role:** the agent proposed the three options and recommended (a); I chose (a). drizzle-kit's generated migration for the new columns would have failed (it copied old rows with columns they did not have), so the agent replaced it with one that recreates the two empty path tables. TODO(Sarah): add how you steered the agent here, if you did.
-- **Commits:**
+- **Commits:** `a6093e8`
 - **Looking back:**
 
 ## Anything else

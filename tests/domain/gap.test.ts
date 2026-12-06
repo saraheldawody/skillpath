@@ -168,6 +168,17 @@ describe("knowing a child skill counts toward its parent", () => {
 		).toBe("JavaScript 3->4 goal");
 	});
 
+	it("returns levels that callers cannot change", () => {
+		const levels = currentLevels([{ skillId: 26, level: 4 }], graph);
+		// Checked by the type checker: this line must be a type error.
+		const change = () => {
+			// @ts-expect-error currentLevels() returns a ReadonlyMap
+			levels.set(7, 5);
+		};
+
+		expect(change).toBeTypeOf("function");
+	});
+
 	it("goes up the chain, one level less per step", () => {
 		const levels = currentLevels([{ skillId: 181, level: 5 }], graph);
 

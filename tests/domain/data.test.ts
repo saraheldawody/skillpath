@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	DataError,
+	type Dataset,
 	type Estimates,
 	type Prereq,
 	parseDataset,
@@ -234,6 +235,24 @@ describe("parseDataset", () => {
 
 		expect(dataset.prereqs).toEqual([]);
 		expect(dataset.estimates.overrides).toEqual([]);
+	});
+});
+
+describe("Dataset", () => {
+	it("cannot be changed, so one request cannot change it for the next", () => {
+		// Checked by the type checker: each line must be a type error.
+		const change = (dataset: Dataset) => {
+			// @ts-expect-error the lists are readonly
+			dataset.roles.push(role);
+			// @ts-expect-error so are the lists inside each item
+			dataset.roles[0]?.skills.pop();
+			// @ts-expect-error and the fields of each item
+			dataset.estimates.defaultHoursPerLevel = 1;
+			// @ts-expect-error and the dataset's own fields
+			dataset.skills = [];
+		};
+
+		expect(change).toBeTypeOf("function");
 	});
 });
 

@@ -104,7 +104,7 @@ export function buildPath(
 }
 
 function orderSteps(
-	steps: PathStep[],
+	steps: readonly PathStep[],
 	data: PathData,
 ):
 	| { ok: true; steps: PathStep[] }

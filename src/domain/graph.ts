@@ -31,13 +31,13 @@ export const skillAliases: Readonly<Record<string, string>> = {
 
 export type SkillGraph = {
 	/** The skill with this id, or undefined. */
-	getSkill: (id: number) => Skill | undefined;
+	readonly getSkill: (id: number) => Skill | undefined;
 	/** Parent, grandparent and so on, nearest first. Empty for a root or an unknown id. */
-	ancestors: (id: number) => Skill[];
+	readonly ancestors: (id: number) => readonly Skill[];
 	/** Direct children, in skills.json order. Empty for a leaf or an unknown id. */
-	children: (id: number) => Skill[];
+	readonly children: (id: number) => readonly Skill[];
 	/** Case-insensitive exact name first, then an alias such as "Go" or "TS". */
-	findSkillByName: (name: string) => Skill | undefined;
+	readonly findSkillByName: (name: string) => Skill | undefined;
 };
 
 /** Indexes the skills once and returns pure lookup functions over them. */
@@ -61,7 +61,7 @@ export function buildGraph(skills: readonly Skill[]): SkillGraph {
 
 	const getSkill = (id: number): Skill | undefined => byId.get(id);
 
-	const ancestors = (id: number): Skill[] => {
+	const ancestors = (id: number): readonly Skill[] => {
 		const result: Skill[] = [];
 		const seen = new Set<number>([id]);
 		let parentId = byId.get(id)?.parent_id ?? null;
@@ -82,7 +82,9 @@ export function buildGraph(skills: readonly Skill[]): SkillGraph {
 		return result;
 	};
 
-	const children = (id: number): Skill[] => [...(childrenById.get(id) ?? [])];
+	const noChildren: readonly Skill[] = [];
+	const children = (id: number): readonly Skill[] =>
+		childrenById.get(id) ?? noChildren;
 
 	const findSkillByName = (name: string): Skill | undefined => {
 		const key = normalize(name);

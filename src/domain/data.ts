@@ -41,10 +41,17 @@ export const estimatesSchema = z.strictObject({
 	),
 });
 
-export type Skill = z.infer<typeof skillSchema>;
-export type Role = z.infer<typeof roleSchema>;
-export type Prereq = z.infer<typeof prereqSchema>;
-export type Estimates = z.infer<typeof estimatesSchema>;
+/** Read-only all the way down, for data that is loaded once and shared by every request. */
+export type DeepReadonly<T> = T extends readonly (infer U)[]
+	? readonly DeepReadonly<U>[]
+	: T extends object
+		? { readonly [K in keyof T]: DeepReadonly<T[K]> }
+		: T;
+
+export type Skill = DeepReadonly<z.infer<typeof skillSchema>>;
+export type Role = DeepReadonly<z.infer<typeof roleSchema>>;
+export type Prereq = DeepReadonly<z.infer<typeof prereqSchema>>;
+export type Estimates = DeepReadonly<z.infer<typeof estimatesSchema>>;
 
 /** The four data files after JSON.parse, before any validation. */
 export type RawData = {
@@ -54,12 +61,13 @@ export type RawData = {
 	estimates: unknown;
 };
 
+/** The data files after validation. Loaded once at startup and shared, so nothing can change it. */
 export type Dataset = {
-	skills: Skill[];
-	skillsById: ReadonlyMap<number, Skill>;
-	roles: Role[];
-	prereqs: Prereq[];
-	estimates: Estimates;
+	readonly skills: readonly Skill[];
+	readonly skillsById: ReadonlyMap<number, Skill>;
+	readonly roles: readonly Role[];
+	readonly prereqs: readonly Prereq[];
+	readonly estimates: Estimates;
 };
 
 export class DataError extends Error {
