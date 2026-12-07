@@ -1,9 +1,18 @@
-import type { AiStatus, Catalog } from "../api/schemas.js";
+import type {
+	AiStatus,
+	Catalog,
+	GapItem,
+	NamedPath,
+	ReplanDiff,
+} from "../api/schemas.js";
+import { conflictSchema } from "../api/schemas.js";
 import type { AiMeta } from "../domain/ai-meta.js";
 import type { Profile } from "../domain/profile.js";
 import { createApi } from "./api.js";
-import type { SafeHtml } from "./html.js";
+import { html, type SafeHtml } from "./html.js";
+import { diffView, gapView, pathView } from "./path-view.js";
 import {
+	gapSkillFromFields,
 	goalFromFields,
 	newProfileFromFields,
 	nextAiStatus,
@@ -28,7 +37,14 @@ type State = {
 	ai: AiStatus;
 	readonly catalog: Catalog;
 	profile: Profile | undefined;
+	gap: readonly GapItem[] | undefined;
+	path: NamedPath | undefined;
+	/** What the last replan changed; cleared when a step is marked. */
+	diff: ReplanDiff | undefined;
 };
+
+/** A message to show, or undefined when all went well. */
+type Problem = string | undefined;
 
 function find<T extends Element>(
 	selector: string,
@@ -62,8 +78,30 @@ function renderProfile(state: State): void {
 	);
 }
 
-function say(message: string): void {
-	find("#profile-message", HTMLElement).textContent = message;
+/** Shows a section with its view, or hides it when there is nothing to show. */
+function renderSection<T>(
+	id: string,
+	value: T | undefined,
+	view: (value: T) => SafeHtml,
+): void {
+	const section = find(`#${id}`, HTMLElement);
+	section.hidden = value === undefined;
+	show(
+		find(`#${id}-body`, HTMLElement),
+		value === undefined ? html`` : view(value),
+	);
+}
+
+function renderPlan(state: State): void {
+	renderSection("gap", state.gap, (gap) => gapView(gap, state.catalog));
+	renderSection("path", state.path, pathView);
+	renderSection("diff", state.diff, diffView);
+}
+
+/** A message in one part of the page: profile, gap or path. */
+function say(part: "profile" | "gap" | "path", message: string): void {
+	const where = document.querySelector(`#${part}-message`);
+	if (where !== null) where.textContent = message;
 }
 
 /** Shows the button as busy while the work runs, so it is not pressed twice. */
@@ -95,14 +133,11 @@ function showGoalKind(kind: string): void {
 async function findSkills(state: State): Promise<void> {
 	const text = find("textarea[name=project]", HTMLTextAreaElement).value;
 	if (text.trim() === "") {
-		say("Write what you want to build first.");
+		say("profile", "Write what you want to build first.");
 		return;
 	}
 	const result = await api.understandGoal(text);
-	if (!result.ok) {
-		say(result.message);
-		return;
-	}
+	if (!result.ok) return say("profile", result.message);
 	noteAi(state, result.value.meta);
 	show(find("#goal-suggestions", HTMLElement), suggestionsView(result.value));
 }
@@ -119,34 +154,158 @@ function newProfile(state: State): void {
 	);
 	if (!sure) return;
 	localStorage.removeItem(profileKey);
-	state.profile = undefined;
+	Object.assign(state, {
+		profile: undefined,
+		gap: undefined,
+		path: undefined,
+		diff: undefined,
+	});
 	renderProfile(state);
+	renderPlan(state);
+}
+
+/**
+ * The gap and the newest path; a profile without a path gets its first one.
+ * A profile just created has none, so it is not asked for.
+ */
+async function loadPlan(
+	state: State,
+	id: string,
+	isNew: boolean,
+): Promise<Problem> {
+	const gap = await api.gap(id);
+	if (!gap.ok) return gap.message;
+	state.gap = gap.value;
+	if (!isNew) {
+		const saved = await api.getPath(id);
+		if (saved.ok) {
+			state.path = saved.value;
+			return undefined;
+		}
+		if (saved.status !== 404) return saved.message;
+	}
+	const built = await api.buildPath(id);
+	if (!built.ok) return built.message;
+	noteAi(state, built.value.meta);
+	state.path = built.value;
+	return undefined;
+}
+
+/**
+ * After the goal, skills or gap change: the path is built again, keeping the
+ * work done, and the diff box says what changed (D26). Then the gap again.
+ */
+async function replan(state: State, id: string): Promise<Problem> {
+	const planned = await api.replan(id);
+	if (!planned.ok) return planned.message;
+	noteAi(state, planned.value.meta);
+	const { diff, ...path } = planned.value;
+	state.path = path;
+	state.diff = diff;
+	const gap = await api.gap(id);
+	if (!gap.ok) return gap.message;
+	state.gap = gap.value;
+	return undefined;
 }
 
 /** Creates the profile, or saves its skills and goal (name, years and hours stay, D32). */
 async function saveProfile(state: State, fields: FormData): Promise<void> {
 	if (state.profile === undefined) {
 		const form = newProfileFromFields(fields, state.catalog);
-		if (!form.ok) return say(form.message);
+		if (!form.ok) return say("profile", form.message);
 		const created = await api.createProfile(form.value);
-		if (!created.ok) return say(created.message);
+		if (!created.ok) return say("profile", created.message);
 		localStorage.setItem(profileKey, created.value.id);
 		state.profile = created.value;
+		const problem = await loadPlan(state, created.value.id, true);
 		renderProfile(state);
-		return say("Profile created.");
+		renderPlan(state);
+		return say(
+			"profile",
+			problem ?? "Profile created, and your path is ready.",
+		);
 	}
 	const skills = skillsFromFields(fields, state.catalog);
-	if (!skills.ok) return say(skills.message);
+	if (!skills.ok) return say("profile", skills.message);
 	const goal = goalFromFields(fields);
-	if (!goal.ok) return say(goal.message);
+	if (!goal.ok) return say("profile", goal.message);
 	const id = state.profile.id;
 	const savedSkills = await api.saveSkills(id, skills.value);
-	if (!savedSkills.ok) return say(savedSkills.message);
+	if (!savedSkills.ok) return say("profile", savedSkills.message);
 	const savedGoal = await api.saveGoal(id, goal.value);
-	if (!savedGoal.ok) return say(savedGoal.message);
+	if (!savedGoal.ok) return say("profile", savedGoal.message);
 	state.profile = savedGoal.value;
+	const problem = await replan(state, id);
 	renderProfile(state);
-	say("Saved.");
+	renderPlan(state);
+	say(
+		"profile",
+		problem ?? "Saved. Your path is updated: see what changed below.",
+	);
+}
+
+/** Adds a skill to the gap, or removes one, then replans (D7, D26). */
+async function changeGap(
+	state: State,
+	change: (id: string) => ReturnType<typeof api.gap>,
+	done: string,
+): Promise<void> {
+	if (state.profile === undefined) return;
+	const id = state.profile.id;
+	const gap = await change(id);
+	if (!gap.ok) return say("gap", gap.message);
+	state.gap = gap.value;
+	const problem = await replan(state, id);
+	renderPlan(state);
+	say("gap", problem ?? done);
+}
+
+async function addGapSkill(state: State, fields: FormData): Promise<void> {
+	const form = gapSkillFromFields(fields, state.catalog);
+	if (!form.ok) return say("gap", form.message);
+	const { skillId, targetLevel } = form.value;
+	const name = state.catalog.skills.find((s) => s.id === skillId)?.name;
+	await changeGap(
+		state,
+		(id) => api.addGapSkill(id, skillId, targetLevel),
+		`Added ${name}.`,
+	);
+}
+
+async function removeGapSkill(state: State, skillId: number): Promise<void> {
+	const name = state.gap?.find((item) => item.skillId === skillId)?.skillName;
+	await changeGap(
+		state,
+		(id) => api.removeGapSkill(id, skillId),
+		`Removed ${name}.`,
+	);
+}
+
+/** Marks a step done, or skips it; a goal step is skipped only once the user confirms (D28). */
+async function markStep(
+	state: State,
+	position: number,
+	action: "done" | "skip",
+): Promise<void> {
+	const path = state.path;
+	if (path === undefined) return;
+	let marked =
+		action === "done"
+			? await api.markDone(path.id, position)
+			: await api.skipStep(path.id, position, false);
+	if (!marked.ok) {
+		const conflict = conflictSchema.safeParse(marked.body);
+		const ask = conflict.success && conflict.data.kind === "needs-confirmation";
+		const name = path.steps.find((s) => s.position === position)?.skillName;
+		if (!ask || !window.confirm(`${name} is in your goal. Skip it anyway?`)) {
+			return say("path", ask ? "Not skipped." : marked.message);
+		}
+		marked = await api.skipStep(path.id, position, true);
+		if (!marked.ok) return say("path", marked.message);
+	}
+	state.path = marked.value;
+	state.diff = undefined;
+	renderPlan(state);
 }
 
 /** The profile this browser saved, if the server still has it. */
@@ -162,6 +321,8 @@ async function savedProfile(): Promise<Profile | undefined> {
 	return undefined;
 }
 
+const numberIn = (el: HTMLElement, key: string) => Number(el.dataset[key]);
+
 function listen(state: State): void {
 	const actions: Record<string, (el: HTMLElement) => unknown> = {
 		"add-skill-row": () => {
@@ -170,12 +331,12 @@ function listen(state: State): void {
 			rows.querySelector<HTMLInputElement>("div:last-child input")?.focus();
 		},
 		"remove-skill-row": (el) => el.closest("[role=group]")?.remove(),
-		"find-skills": (el) =>
-			whileBusy(el instanceof HTMLButtonElement ? el : null, () =>
-				findSkills(state),
-			),
+		"find-skills": () => findSkills(state),
 		"use-role": (el) => useRole(el.dataset.roleId ?? ""),
 		"new-profile": () => newProfile(state),
+		"remove-gap-skill": (el) => removeGapSkill(state, numberIn(el, "skillId")),
+		"step-done": (el) => markStep(state, numberIn(el, "position"), "done"),
+		"step-skip": (el) => markStep(state, numberIn(el, "position"), "skip"),
 	};
 
 	document.addEventListener("click", (event) => {
@@ -183,7 +344,10 @@ function listen(state: State): void {
 			event.target instanceof Element
 				? event.target.closest<HTMLElement>("[data-action]")
 				: null;
-		if (el !== null) void actions[el.dataset.action ?? ""]?.(el);
+		const action = actions[el?.dataset.action ?? ""];
+		if (el === null || action === undefined) return;
+		const button = el instanceof HTMLButtonElement ? el : null;
+		void whileBusy(button, async () => action(el));
 	});
 
 	document.addEventListener("change", (event) => {
@@ -193,14 +357,19 @@ function listen(state: State): void {
 		}
 	});
 
+	const forms: Record<string, (fields: FormData) => Promise<void>> = {
+		"profile-form": (fields) => saveProfile(state, fields),
+		"gap-add": (fields) => addGapSkill(state, fields),
+	};
+
 	document.addEventListener("submit", (event) => {
 		const form = event.target;
-		if (!(form instanceof HTMLFormElement) || form.id !== "profile-form") {
-			return;
-		}
+		if (!(form instanceof HTMLFormElement)) return;
+		const save = forms[form.id];
+		if (save === undefined) return;
 		event.preventDefault();
 		const button = form.querySelector<HTMLButtonElement>("[type=submit]");
-		void whileBusy(button, () => saveProfile(state, new FormData(form)));
+		void whileBusy(button, () => save(new FormData(form)));
 	});
 }
 
@@ -213,9 +382,18 @@ async function start(): Promise<void> {
 		ai: status.ok ? status.value : "off",
 		catalog: catalog.value,
 		profile: await savedProfile(),
+		gap: undefined,
+		path: undefined,
+		diff: undefined,
 	};
+	const problem =
+		state.profile === undefined
+			? undefined
+			: await loadPlan(state, state.profile.id, false);
 	renderBadge(state);
 	renderProfile(state);
+	renderPlan(state);
+	if (problem !== undefined) say("profile", problem);
 	listen(state);
 }
 

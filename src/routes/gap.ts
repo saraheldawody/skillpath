@@ -1,5 +1,6 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { gapSchema } from "../api/schemas.js";
 import type { Db } from "../db/client.js";
 import { getProfile, saveGapChoice } from "../db/profiles.js";
 import type { Dataset } from "../domain/data.js";
@@ -7,7 +8,6 @@ import {
 	checkGapChoice,
 	computeGap,
 	defaultTargetLevel,
-	gapItemSchema,
 } from "../domain/gap.js";
 import { buildGraph } from "../domain/graph.js";
 import {
@@ -19,8 +19,6 @@ import {
 } from "./shared.js";
 
 export type GapRoutesOptions = { db: Db; dataset: Dataset };
-
-const gapSchema = z.strictObject({ items: z.array(gapItemSchema) });
 
 export const gapRoutes: FastifyPluginAsyncZod<GapRoutesOptions> = async (
 	app,

@@ -14,17 +14,6 @@ export const notFoundSchema = z.strictObject({
 	message: z.string(),
 });
 
-/**
- * A change to a path that its rules refuse (D28). `kind` tells the screen
- * whether a confirm button can make it go through.
- */
-export const conflictSchema = z.strictObject({
-	statusCode: z.literal(409),
-	error: z.literal("Conflict"),
-	message: z.string(),
-	kind: z.enum(["breaks-order", "needs-confirmation"]),
-});
-
 /** A 404 body with this message. */
 export function notFoundWith(message: string) {
 	return { statusCode: 404, error: "Not Found", message } as const;

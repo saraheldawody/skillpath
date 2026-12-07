@@ -4,8 +4,16 @@ import {
 	aiStatusSchema,
 	type Catalog,
 	catalogSchema,
+	type GapItem,
 	type GoalUnderstanding,
+	gapSchema,
 	goalUnderstandingSchema,
+	type MarkedPath,
+	markedPathSchema,
+	type NamedPath,
+	pathResponseSchema,
+	type ReplannedPath,
+	replannedPathSchema,
 } from "../api/schemas.js";
 import {
 	type Goal,
@@ -37,6 +45,8 @@ export type ApiResult<T> =
 			readonly status: number;
 			/** A sentence for the page. */
 			readonly message: string;
+			/** The error answer as sent, for a page that reads more than the message. */
+			readonly body?: unknown;
 	  };
 
 /** The message of an error answer, which Fastify sends as { message }. */
@@ -84,6 +94,7 @@ export function createApi(fetchFn: FetchLike) {
 				ok: false,
 				status: res.status,
 				message: errorMessage(json, res.status),
+				body: json,
 			};
 		}
 		const parsed = schema.safeParse(json);
@@ -97,6 +108,14 @@ export function createApi(fetchFn: FetchLike) {
 	}
 
 	const profileUrl = (id: string) => `/profiles/${encodeURIComponent(id)}`;
+	const stepUrl = (pathId: string, position: number) =>
+		`/paths/${encodeURIComponent(pathId)}/steps/${position}`;
+	const items = async (
+		result: Promise<ApiResult<{ items: GapItem[] }>>,
+	): Promise<ApiResult<GapItem[]>> => {
+		const answer = await result;
+		return answer.ok ? { ok: true, value: answer.value.items } : answer;
+	};
 
 	return {
 		/** Whether AI is on, for the badge's first state. */
@@ -120,6 +139,49 @@ export function createApi(fetchFn: FetchLike) {
 		/** Skills for a free-text goal (D19); nothing is saved. */
 		understandGoal: (text: string): Promise<ApiResult<GoalUnderstanding>> =>
 			call("POST", "/goals/understand", goalUnderstandingSchema, { text }),
+		gap: (id: string): Promise<ApiResult<GapItem[]>> =>
+			items(call("GET", `${profileUrl(id)}/gap`, gapSchema)),
+		addGapSkill: (
+			id: string,
+			skillId: number,
+			targetLevel: number,
+		): Promise<ApiResult<GapItem[]>> =>
+			items(
+				call("POST", `${profileUrl(id)}/gap/skills`, gapSchema, {
+					skillId,
+					targetLevel,
+				}),
+			),
+		removeGapSkill: (
+			id: string,
+			skillId: number,
+		): Promise<ApiResult<GapItem[]>> =>
+			items(
+				call("DELETE", `${profileUrl(id)}/gap/skills/${skillId}`, gapSchema),
+			),
+		/** The newest path; a 404 when the profile has none yet. */
+		getPath: (id: string): Promise<ApiResult<NamedPath>> =>
+			call("GET", `${profileUrl(id)}/path`, pathResponseSchema),
+		/** Builds a first path, every step todo. */
+		buildPath: (id: string): Promise<ApiResult<NamedPath>> =>
+			call("POST", `${profileUrl(id)}/path`, pathResponseSchema),
+		/** Builds the path again, keeping the work done, and says what changed (D26). */
+		replan: (id: string): Promise<ApiResult<ReplannedPath>> =>
+			call("POST", `${profileUrl(id)}/path/replan`, replannedPathSchema),
+		markDone: (
+			pathId: string,
+			position: number,
+		): Promise<ApiResult<MarkedPath>> =>
+			call("POST", `${stepUrl(pathId, position)}/done`, markedPathSchema),
+		/** Skips a step; a goal step needs confirm, else a 409 (D28). */
+		skipStep: (
+			pathId: string,
+			position: number,
+			confirm: boolean,
+		): Promise<ApiResult<MarkedPath>> =>
+			call("POST", `${stepUrl(pathId, position)}/skip`, markedPathSchema, {
+				confirm,
+			}),
 	};
 }
 

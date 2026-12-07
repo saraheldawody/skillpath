@@ -22,6 +22,8 @@
 		}
 		#ai-badge[data-ai="on"] { background: #d1f2d9; color: #0f5323; }
 		#ai-badge[data-ai="off"] { background: #fdf0c4; color: #5c4400; }
+		td button { padding: 0.25rem 0.75rem; font-size: 0.875rem; }
+		tr[aria-current="step"] td { font-weight: 600; }
 	</style>
 	<!-- Built from src/web/app.ts by `pnpm build:web`. -->
 	<script type="module" src="/app.js"></script>
@@ -36,6 +38,20 @@
 		<section aria-labelledby="profile-title">
 			<h2 id="profile-title">Profile</h2>
 			<div id="profile-body"><p aria-busy="true">Loading…</p></div>
+		</section>
+		<section id="gap" aria-labelledby="gap-title" hidden>
+			<h2 id="gap-title">Gap</h2>
+			<p>The skills between you and your goal.</p>
+			<div id="gap-body"></div>
+		</section>
+		<section id="path" aria-labelledby="path-title" hidden>
+			<h2 id="path-title">Path</h2>
+			<div id="path-body"></div>
+		</section>
+		<section id="diff" aria-labelledby="diff-title" hidden>
+			<h2 id="diff-title">What changed</h2>
+			<p>After your last change to the goal, skills or gap.</p>
+			<div id="diff-body"></div>
 		</section>
 	</main>
 	<noscript>This page needs JavaScript.</noscript>

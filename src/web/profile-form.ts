@@ -1,5 +1,6 @@
 import type { AiStatus, Catalog } from "../api/schemas.js";
 import type { AiMeta } from "../domain/ai-meta.js";
+import * as field from "../domain/fields.js";
 import {
 	type Goal,
 	goalSchema,
@@ -132,6 +133,28 @@ export function goalFromFields(fields: Fields): FormResult<Goal> {
 	return parsed.success
 		? { ok: true, value: parsed.data }
 		: { ok: false, message: `goal: ${firstIssue(parsed.error.issues)}` };
+}
+
+/** A skill to add to the gap (D7): a skill from the graph, and the level to reach. */
+export function gapSkillFromFields(
+	fields: Fields,
+	catalog: Pick<Catalog, "skills">,
+): FormResult<{ skillId: number; targetLevel: number }> {
+	const name = text(fields.get("gap-skill"));
+	if (name === "") return { ok: false, message: "write the skill to add" };
+	const skill = catalog.skills.find(
+		(s) => s.name.toLowerCase() === name.toLowerCase(),
+	);
+	if (skill === undefined) {
+		return {
+			ok: false,
+			message: `${name} is not in the skill graph: pick a skill from the list`,
+		};
+	}
+	const level = field.level.safeParse(whole(fields.get("gap-level")));
+	return level.success
+		? { ok: true, value: { skillId: skill.id, targetLevel: level.data } }
+		: { ok: false, message: `target level: ${firstIssue(level.error.issues)}` };
 }
 
 /** A new profile from the whole form. */

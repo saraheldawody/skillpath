@@ -19,14 +19,15 @@ const levelNames = [
 	"5: expert",
 ] as const;
 
-function levelOptions(selected: number): SafeHtml {
+/** The five levels for a select, with one chosen. */
+export function levelOptions(selected: number): SafeHtml {
 	return html`${levelNames.map(
 		(name, i) =>
 			html`<option value="${i + 1}" ${i + 1 === selected && html`selected`}>${name}</option>`,
 	)}`;
 }
 
-const plural = (n: number, one: string, many: string) =>
+export const plural = (n: number, one: string, many: string) =>
 	`${n} ${n === 1 ? one : many}`;
 
 /** A skill row: a name (the graph's skills are offered as you type) and a level. */

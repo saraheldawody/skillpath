@@ -5,6 +5,7 @@ import { buildApp } from "../../src/app.js";
 import { openDatabase } from "../../src/db/client.js";
 import { createFakeClient } from "../../src/llm/fake-client.js";
 import { loadDataset } from "../../src/load-data.js";
+import { gapView } from "../../src/web/path-view.js";
 import { profileFormView } from "../../src/web/profile-view.js";
 
 const app = buildApp({
@@ -37,10 +38,36 @@ describe("the page (D32)", () => {
 		const ids = [...appCode.matchAll(/find\("#([\w-]+)"/g)].map((m) => m[1]);
 		const catalog = { skills: [], roles: [] };
 		const everything =
-			(await page()) + profileFormView(catalog, undefined).text;
+			(await page()) +
+			profileFormView(catalog, undefined).text +
+			gapView([], catalog).text;
 
 		expect(ids.length).toBeGreaterThan(3);
 		for (const id of ids) expect(everything).toContain(`id="${id}"`);
+	});
+
+	it("has a hidden section, with a body, for each part app.ts fills in", async () => {
+		const appCode = readFileSync("src/web/app.ts", "utf8");
+		const parts = [...appCode.matchAll(/renderSection\("([\w-]+)"/g)].map(
+			(m) => m[1],
+		);
+		const html = await page();
+
+		expect(parts).toEqual(["gap", "path", "diff"]);
+		for (const part of parts) {
+			expect(html).toMatch(new RegExp(`<section id="${part}"[^>]* hidden>`));
+			expect(html).toContain(`<div id="${part}-body"></div>`);
+		}
+	});
+
+	it("puts the parts in the order the step asks for", async () => {
+		const html = await page();
+		const at = (id: string) => html.indexOf(`id="${id}"`);
+
+		expect(at("ai-badge")).toBeLessThan(at("profile-body"));
+		expect(at("profile-body")).toBeLessThan(at("gap"));
+		expect(at("gap")).toBeLessThan(at("path"));
+		expect(at("path")).toBeLessThan(at("diff"));
 	});
 });
 

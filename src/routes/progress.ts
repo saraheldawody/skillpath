@@ -1,5 +1,10 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import {
+	conflictSchema,
+	markedPathSchema,
+	progressSchema,
+} from "../api/schemas.js";
 import type { Db } from "../db/client.js";
 import { getPath, saveStepOrder, saveStepStatuses } from "../db/paths.js";
 import type { Dataset } from "../domain/data.js";
@@ -13,14 +18,8 @@ import {
 	skipStep,
 } from "../domain/path-edits.js";
 import { nextStep, summary } from "../domain/progress.js";
-import { pathResponseSchema, withNames } from "./path.js";
-import {
-	badRequest,
-	conflictSchema,
-	notFoundSchema,
-	notFoundWith,
-	pathId,
-} from "./shared.js";
+import { withNames } from "./path.js";
+import { badRequest, notFoundSchema, notFoundWith, pathId } from "./shared.js";
 
 export type ProgressRoutesOptions = { db: Db; dataset: Dataset };
 
@@ -42,19 +41,6 @@ const skipBody = z
 
 /** The position to move the step to, from 1. */
 const moveBody = z.strictObject({ to: z.number().int().positive() });
-
-const progressSchema = z.strictObject({
-	/** The step to work on; null when the path is finished. */
-	next: pathResponseSchema.shape.steps.element.nullable(),
-	summary: z.strictObject({
-		percentDone: z.number().int().min(0).max(100),
-		hoursLeft: z.number().int().min(0),
-		weeksLeft: z.number().int().min(0),
-	}),
-});
-
-/** After a step changes: the path as stored, with its next step and summary. */
-const markedPathSchema = pathResponseSchema.extend(progressSchema.shape);
 
 const changeResponses = {
 	200: markedPathSchema,

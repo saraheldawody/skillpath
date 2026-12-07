@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	gapSkillFromFields,
 	goalFromFields,
 	newProfileFromFields,
 	nextAiStatus,
@@ -260,6 +261,44 @@ describe("newProfileFromFields", () => {
 		expect(newProfileFromFields(noStack, catalog)).toEqual({
 			ok: false,
 			message: "goal: pick at least one skill",
+		});
+	});
+});
+
+describe("gapSkillFromFields", () => {
+	it("reads a skill from the graph, case ignored, and the level to reach", () => {
+		const fields = form(["gap-skill", " kubernetes "], ["gap-level", "4"]);
+
+		expect(gapSkillFromFields(fields, catalog)).toEqual({
+			ok: true,
+			value: { skillId: 88, targetLevel: 4 },
+		});
+	});
+
+	it("asks for a skill when the box is empty", () => {
+		const fields = form(["gap-skill", " "], ["gap-level", "3"]);
+
+		expect(gapSkillFromFields(fields, catalog)).toEqual({
+			ok: false,
+			message: "write the skill to add",
+		});
+	});
+
+	it("refuses a name the graph does not have", () => {
+		const fields = form(["gap-skill", "Knitting"], ["gap-level", "3"]);
+
+		expect(gapSkillFromFields(fields, catalog)).toEqual({
+			ok: false,
+			message: "Knitting is not in the skill graph: pick a skill from the list",
+		});
+	});
+
+	it("refuses a level outside 1 to 5", () => {
+		const fields = form(["gap-skill", "Docker"], ["gap-level", "0"]);
+
+		expect(gapSkillFromFields(fields, catalog)).toMatchObject({
+			ok: false,
+			message: expect.stringMatching(/^target level: /),
 		});
 	});
 });

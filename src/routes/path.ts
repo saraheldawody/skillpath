@@ -1,16 +1,11 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
-import { z } from "zod";
+import { pathResponseSchema, replannedPathSchema } from "../api/schemas.js";
 import type { Db } from "../db/client.js";
 import { getLatestPath } from "../db/paths.js";
 import { getProfile } from "../db/profiles.js";
 import type { Dataset } from "../domain/data.js";
-import * as field from "../domain/fields.js";
 import { buildGraph, type SkillGraph } from "../domain/graph.js";
-import {
-	type SavedPath,
-	savedPathSchema,
-	stepStatusSchema,
-} from "../domain/path.js";
+import type { SavedPath } from "../domain/path.js";
 import type { Profile } from "../domain/profile.js";
 import type { LlmClient } from "../llm/client.js";
 import { createPlanner } from "../planner.js";
@@ -22,28 +17,6 @@ import {
 } from "./shared.js";
 
 export type PathRoutesOptions = { db: Db; dataset: Dataset; llm: LlmClient };
-
-/** A saved path as the API sends it: each step also has the skill's name. */
-export const pathResponseSchema = savedPathSchema.extend({
-	steps: z.array(
-		savedPathSchema.shape.steps.element.extend({ skillName: z.string() }),
-	),
-});
-
-const diffItem = z.strictObject({
-	skillId: field.skillId,
-	skillName: z.string(),
-});
-
-/** A replanned path also says what changed (D26). */
-const replannedPathSchema = pathResponseSchema.extend({
-	diff: z.strictObject({
-		added: z.array(diffItem),
-		removed: z.array(diffItem.extend({ status: stepStatusSchema })),
-		kept: z.array(diffItem),
-		keptDone: z.array(diffItem),
-	}),
-});
 
 export function withNames(path: SavedPath, graph: SkillGraph) {
 	return {

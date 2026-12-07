@@ -1,0 +1,273 @@
+import { describe, expect, it } from "vitest";
+import type { Catalog, NamedPath, NamedStep } from "../../src/api/schemas.js";
+import { diffView, gapView, pathView } from "../../src/web/path-view.js";
+
+const catalog: Catalog = {
+	skills: [
+		{ id: 13, name: "Docker" },
+		{ id: 88, name: "Kubernetes" },
+		{ id: 177, name: "DevOps" },
+		{ id: 233, name: "Git" },
+	],
+	roles: [],
+};
+
+/** The tags in the HTML that have this data-action="..." attribute. */
+const buttons = (text: string, action: string) =>
+	text.match(new RegExp(`<button[^>]*data-action="${action}"[^>]*>`, "g")) ??
+	[];
+
+/** One table row per step, in order. */
+const rows = (text: string) =>
+	text.match(/<tr[ >](?:(?!<\/tr>).)*<\/tr>/gs)?.slice(1) ?? [];
+
+describe("gapView (D32)", () => {
+	const items = [
+		{
+			skillId: 13,
+			skillName: "Docker",
+			currentLevel: 1,
+			targetLevel: 3,
+			reason: "goal",
+		},
+		{
+			skillId: 177,
+			skillName: "DevOps",
+			currentLevel: 0,
+			targetLevel: 2,
+			reason: "prerequisite",
+		},
+		{
+			skillId: 233,
+			skillName: "Git <cli>",
+			currentLevel: 0,
+			targetLevel: 4,
+			reason: "added-by-user",
+		},
+	] as const;
+
+	it("lists each missing skill with current → target level and the reason", () => {
+		const view = gapView(items, catalog).text;
+
+		expect(view).toMatch(
+			/<td>Docker<\/td>\s*<td>1 → 3<\/td>\s*<td>in your goal<\/td>/,
+		);
+		expect(view).toMatch(
+			/<td>DevOps<\/td>\s*<td>0 → 2<\/td>\s*<td>needed before a goal skill<\/td>/,
+		);
+		expect(view).toMatch(
+			/<td>Git &lt;cli&gt;<\/td>\s*<td>0 → 4<\/td>\s*<td>added by you<\/td>/,
+		);
+	});
+
+	it("has an x to remove each skill", () => {
+		expect(buttons(gapView(items, catalog).text, "remove-gap-skill")).toEqual([
+			expect.stringContaining('data-skill-id="13" aria-label="Remove Docker"'),
+			expect.stringContaining('data-skill-id="177"'),
+			expect.stringContaining('aria-label="Remove Git &lt;cli&gt;"'),
+		]);
+	});
+
+	it("has a box to add a skill, offering only skills not in the gap, at level 3", () => {
+		const view = gapView(items, catalog).text;
+
+		expect(view).toContain('<form id="gap-add">');
+		expect(view).toContain('<option value="Kubernetes"></option>');
+		expect(view).not.toContain('<option value="Docker"></option>');
+		expect(view).toMatch(
+			/name="gap-level"[^>]*>(?:(?!<\/select>).)*<option value="3" selected>/s,
+		);
+	});
+
+	it("says when nothing is missing, and still offers the box", () => {
+		const view = gapView([], catalog).text;
+
+		expect(view).toContain("Your skills already meet your goal");
+		expect(view).not.toContain("<table>");
+		expect(view).toContain('<form id="gap-add">');
+	});
+});
+
+function step(
+	position: number,
+	skillName: string,
+	status: NamedStep["status"],
+	more: Partial<NamedStep> = {},
+): NamedStep {
+	return {
+		skillId: position,
+		skillName,
+		fromLevel: 0,
+		toLevel: 3,
+		hours: 10,
+		reason: "goal",
+		position,
+		status,
+		tip: null,
+		...more,
+	};
+}
+
+const path: NamedPath = {
+	id: "4f1c2d3e-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+	version: 2,
+	createdAt: "2026-12-07T10:00:00.000Z",
+	goal: { kind: "stack", skillIds: [1, 2, 3, 4] },
+	weeklyHours: 10,
+	totalHours: 54,
+	weeks: 6,
+	steps: [
+		step(1, "DevOps", "done", { hours: 16, toLevel: 2 }),
+		step(2, "Docker", "todo", {
+			hours: 4,
+			fromLevel: 1,
+			tip: {
+				action: "shorten",
+				reason: "You know Java <and> Linux",
+				plannedHours: 8,
+			},
+		}),
+		step(3, "Kubernetes", "todo", { hours: 34 }),
+		step(4, "Git", "skipped", {
+			tip: { action: "skip", reason: "You use Git every day" },
+		}),
+	],
+};
+
+describe("pathView (D32)", () => {
+	it("starts with a Next step card for the first step to do, with Done and Skip", () => {
+		const view = pathView(path).text;
+		const card = view.slice(
+			view.indexOf("<article"),
+			view.indexOf("</article>"),
+		);
+
+		expect(card).toContain(
+			"Next step: <strong>Docker</strong>, level 1 → 3, 4 h",
+		);
+		expect(buttons(card, "step-done")).toEqual([
+			expect.stringContaining('data-position="2"'),
+		]);
+		expect(buttons(card, "step-skip")).toEqual([
+			expect.stringContaining('data-position="2"'),
+		]);
+	});
+
+	it("gives the total weeks and how far along the path is", () => {
+		expect(pathView(path).text).toContain(
+			"<strong>Total: 6 weeks</strong> (54 h at 10 h a week). 29% done, 38 h left: about 4 weeks.",
+		);
+	});
+
+	it("numbers the steps, with hours and status, and marks the next one", () => {
+		const steps = rows(pathView(path).text);
+
+		expect(steps).toHaveLength(4);
+		expect(steps[0]).toMatch(
+			/<td>1<\/td>\s*<td>DevOps<\/td>\s*<td>0 → 2<\/td>\s*<td>16 h<\/td>\s*<td>done<\/td>/,
+		);
+		expect(steps[1]).toMatch(/^<tr aria-current="step">/);
+		expect(steps[2]).toMatch(/<td>34 h<\/td>\s*<td>to do<\/td>/);
+		expect(steps[3]).toContain("<td>skipped</td>");
+		expect(steps.filter((row) => row.includes("aria-current"))).toHaveLength(1);
+	});
+
+	it("turns off Done for a done step and Skip for a skipped one", () => {
+		const [devops, docker, , git] = rows(pathView(path).text);
+
+		expect(buttons(devops ?? "", "step-done")[0]).toContain("disabled");
+		expect(buttons(devops ?? "", "step-skip")[0]).not.toContain("disabled");
+		expect(buttons(docker ?? "", "step-done")[0]).not.toContain("disabled");
+		expect(buttons(git ?? "", "step-skip")[0]).toContain("disabled");
+		expect(buttons(git ?? "", "step-done")[0]).not.toContain("disabled");
+	});
+
+	it("shows the AI's tips: shorter hours, or a skip, with the reason (D21)", () => {
+		const view = pathView(path).text;
+
+		expect(view).toContain(
+			"AI tip: You know Java &lt;and&gt; Linux (4 h instead of 8 h)",
+		);
+		expect(view).toContain("AI tip: You use Git every day (skipped)");
+	});
+
+	it("shows the fallback's note when the tips could not use AI", () => {
+		const view = pathView({
+			...path,
+			meta: { source: "fallback", note: "AI tips not available right now" },
+		}).text;
+
+		expect(view).toContain("<small>AI tips not available right now</small>");
+		expect(pathView({ ...path, meta: { source: "ai" } }).text).not.toContain(
+			"not available",
+		);
+	});
+
+	it("says when the path is finished", () => {
+		const finished = {
+			...path,
+			steps: path.steps.map((s) => ({ ...s, status: "done" as const })),
+		};
+
+		const view = pathView(finished).text;
+
+		expect(view).toContain("You have finished this path");
+		expect(view).toContain("100% done, 0 h left: about 0 weeks.");
+		expect(view).not.toContain("aria-current");
+	});
+
+	it("says when there is nothing to learn", () => {
+		const view = pathView({ ...path, steps: [], totalHours: 0, weeks: 0 }).text;
+
+		expect(view).toContain("there is nothing to learn");
+		expect(view).not.toContain("<table>");
+		expect(view).toContain('id="path-message"');
+	});
+});
+
+describe("diffView (D26)", () => {
+	const item = (skillName: string) => ({ skillId: 1, skillName });
+
+	it("lists what was added, removed and kept done", () => {
+		const view = diffView({
+			added: [item("Git"), item("Bash")],
+			removed: [
+				{ ...item("Kubernetes"), status: "todo" },
+				{ ...item("DevOps"), status: "done" },
+			],
+			kept: [item("Docker")],
+			keptDone: [item("Linux")],
+		}).text;
+
+		expect(view).toContain("<li>Added: Git and Bash</li>");
+		expect(view).toContain(
+			"<li>Removed: Kubernetes and DevOps (was done)</li>",
+		);
+		expect(view).toContain("<li>Kept done: Linux</li>");
+	});
+
+	it("says nothing for an empty list", () => {
+		const view = diffView({
+			added: [item("Git")],
+			removed: [],
+			kept: [],
+			keptDone: [],
+		}).text;
+
+		expect(view).toContain("<li>Removed: nothing</li>");
+		expect(view).toContain("<li>Kept done: nothing</li>");
+	});
+
+	it("says when the steps are the same as before", () => {
+		const same = diffView({
+			added: [],
+			removed: [],
+			kept: [item("Docker")],
+			keptDone: [item("Linux <2>")],
+		}).text;
+
+		expect(same).toContain("Your path has the same steps as before.");
+		expect(same).toContain("Kept done: Linux &lt;2&gt;.");
+		expect(same).not.toContain("<li>");
+	});
+});

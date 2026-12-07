@@ -70,18 +70,48 @@ describe("createApi (D32)", () => {
 		]);
 	});
 
-	it("gives the server's message for an error answer", async () => {
-		const { api } = fakeFetch(404, {
+	it("gives the server's message for an error answer, and the answer itself", async () => {
+		const body = {
 			statusCode: 404,
 			error: "Not Found",
 			message: `profile ${profile.id} does not exist`,
-		});
+		};
+		const { api } = fakeFetch(404, body);
 
 		expect(await api.getProfile(profile.id)).toEqual({
 			ok: false,
 			status: 404,
 			message: `profile ${profile.id} does not exist`,
+			body,
 		});
+	});
+
+	it("calls the gap, path and step routes", async () => {
+		const { api, sent } = fakeFetch(500, {});
+		const pathId = "4f1c2d3e-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+
+		await api.gap(profile.id);
+		await api.addGapSkill(profile.id, 13, 4);
+		await api.removeGapSkill(profile.id, 13);
+		await api.getPath(profile.id);
+		await api.buildPath(profile.id);
+		await api.replan(profile.id);
+		await api.markDone(pathId, 2);
+		await api.skipStep(pathId, 3, true);
+
+		const p = `/profiles/${profile.id}`;
+		expect(sent.map((s) => [`${s.init.method} ${s.url}`, s.init.body])).toEqual(
+			[
+				[`GET ${p}/gap`, undefined],
+				[`POST ${p}/gap/skills`, '{"skillId":13,"targetLevel":4}'],
+				[`DELETE ${p}/gap/skills/13`, undefined],
+				[`GET ${p}/path`, undefined],
+				[`POST ${p}/path`, undefined],
+				[`POST ${p}/path/replan`, undefined],
+				[`POST /paths/${pathId}/steps/2/done`, undefined],
+				[`POST /paths/${pathId}/steps/3/skip`, '{"confirm":true}'],
+			],
+		);
 	});
 
 	it("says the status when an error answer has no message", async () => {
@@ -91,6 +121,7 @@ describe("createApi (D32)", () => {
 			ok: false,
 			status: 502,
 			message: "the server answered with status 502",
+			body: "Bad Gateway",
 		});
 	});
 

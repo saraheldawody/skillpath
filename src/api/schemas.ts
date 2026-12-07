@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { aiMetaSchema } from "../domain/ai-meta.js";
 import * as field from "../domain/fields.js";
+import { gapItemSchema } from "../domain/gap.js";
 import { goalSkillSuggestionSchema } from "../domain/goal-skills.js";
+import { savedPathSchema, stepStatusSchema } from "../domain/path.js";
 
 // Answers of the API that the page reads (D32). The routes answer with these
 // schemas and the page parses with them, so both sides agree. Pure Zod: the
@@ -34,3 +36,64 @@ export const goalUnderstandingSchema = z.union([
 ]);
 
 export type GoalUnderstanding = z.infer<typeof goalUnderstandingSchema>;
+
+/** A profile's gap: the skills to learn, with current and target levels (D7). */
+export const gapSchema = z.strictObject({ items: z.array(gapItemSchema) });
+
+export type GapItem = Gap["items"][number];
+export type Gap = z.infer<typeof gapSchema>;
+
+/** A saved path as the API sends it: each step also has the skill's name. */
+export const pathResponseSchema = savedPathSchema.extend({
+	steps: z.array(
+		savedPathSchema.shape.steps.element.extend({ skillName: z.string() }),
+	),
+});
+
+export type NamedPath = z.infer<typeof pathResponseSchema>;
+export type NamedStep = NamedPath["steps"][number];
+
+const diffItem = z.strictObject({
+	skillId: field.skillId,
+	skillName: z.string(),
+});
+
+/** A replanned path also says what changed (D26). */
+export const replannedPathSchema = pathResponseSchema.extend({
+	diff: z.strictObject({
+		added: z.array(diffItem),
+		removed: z.array(diffItem.extend({ status: stepStatusSchema })),
+		kept: z.array(diffItem),
+		keptDone: z.array(diffItem),
+	}),
+});
+
+export type ReplannedPath = z.infer<typeof replannedPathSchema>;
+export type ReplanDiff = ReplannedPath["diff"];
+
+/** The step to work on and how far along the path is (D25). */
+export const progressSchema = z.strictObject({
+	/** The step to work on; null when the path is finished. */
+	next: pathResponseSchema.shape.steps.element.nullable(),
+	summary: z.strictObject({
+		percentDone: z.number().int().min(0).max(100),
+		hoursLeft: z.number().int().min(0),
+		weeksLeft: z.number().int().min(0),
+	}),
+});
+
+/** After a step changes: the path as stored, with its next step and summary. */
+export const markedPathSchema = pathResponseSchema.extend(progressSchema.shape);
+
+export type MarkedPath = z.infer<typeof markedPathSchema>;
+
+/**
+ * A change to a path that its rules refuse (D28). `kind` tells the screen
+ * whether a confirm button can make it go through.
+ */
+export const conflictSchema = z.strictObject({
+	statusCode: z.literal(409),
+	error: z.literal("Conflict"),
+	message: z.string(),
+	kind: z.enum(["breaks-order", "needs-confirmation"]),
+});
