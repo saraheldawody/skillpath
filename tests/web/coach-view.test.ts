@@ -88,7 +88,7 @@ describe("chatView (D32)", () => {
 			false,
 		).text;
 
-		expect(view).toContain("What changed in your path:");
+		expect(view).toContain("What changed in your path (see the Path tab):");
 		expect(view).toContain(
 			"<ul><li>Skipped DevOps</li><li>Moved Git to step 5</li></ul>",
 		);

@@ -8,6 +8,7 @@ import { createFakeClient } from "../../src/llm/fake-client.js";
 import { loadDataset } from "../../src/load-data.js";
 import { gapView } from "../../src/web/path-view.js";
 import { profileFormView } from "../../src/web/profile-view.js";
+import { offTabNote, tabs } from "../../src/web/tabs.js";
 
 const app = buildApp({
 	db: openDatabase(":memory:"),
@@ -47,21 +48,79 @@ describe("the page (D32)", () => {
 		for (const id of ids) expect(everything).toContain(`id="${id}"`);
 	});
 
-	it("has a hidden section, with a body, for each part app.ts fills in", async () => {
-		const appCode = readFileSync("src/web/app.ts", "utf8");
-		const parts = [...appCode.matchAll(/renderSection\("([\w-]+)"/g)].map(
-			(m) => m[1],
+	it("has a tab bar with one tab per part, in order, each controlling its panel (D33)", async () => {
+		const html = await page();
+		const at = (text: string) => html.indexOf(text);
+
+		expect(html).toContain(
+			'<div role="tablist" aria-label="Parts of the page">',
 		);
+		for (const tab of tabs) {
+			expect(html).toMatch(
+				new RegExp(
+					`<button type="button" role="tab" id="tab-${tab}" aria-controls="${tab}"`,
+				),
+			);
+			expect(html).toContain(
+				`<section id="${tab}" role="tabpanel" aria-labelledby="tab-${tab}"`,
+			);
+		}
+		const tabOrder = tabs.map((tab) => at(`id="tab-${tab}"`));
+		expect(tabOrder).toEqual(tabOrder.toSorted((a, b) => a - b));
+		const panelOrder = tabs.map((tab) => at(`<section id="${tab}"`));
+		expect(panelOrder).toEqual(panelOrder.toSorted((a, b) => a - b));
+	});
+
+	it("shows only the Profile panel at first, with the other tabs off and saying why (D33)", async () => {
 		const html = await page();
 
-		expect(parts).toEqual(["gap", "path", "diff"]);
-		for (const part of parts) {
-			expect(html).toMatch(new RegExp(`<section id="${part}"[^>]* hidden>`));
-			expect(html).toContain(`<div id="${part}-body"></div>`);
+		expect(html).toMatch(
+			/id="tab-profile" aria-controls="profile" aria-selected="true" tabindex="0">Profile</,
+		);
+		expect(html).toMatch(
+			/<section id="profile" role="tabpanel" aria-labelledby="tab-profile">/,
+		);
+		for (const tab of ["gap", "path", "coach"]) {
+			expect(html).toMatch(
+				new RegExp(
+					`id="tab-${tab}" aria-controls="${tab}" aria-selected="false" tabindex="-1" aria-disabled="true" title="${offTabNote}"`,
+				),
+			);
+			expect(html).toMatch(new RegExp(`<section id="${tab}"[^>]* hidden>`));
 		}
 	});
 
-	it("has a hidden coach section with the chat and a message box as long as the server takes", async () => {
+	it("has a body, in the right tab's panel, for each part app.ts fills in", async () => {
+		const appCode = readFileSync("src/web/app.ts", "utf8");
+		const parts = [...appCode.matchAll(/renderPart\("([\w-]+)"/g)].map(
+			(m) => m[1],
+		);
+		const html = await page();
+		const panel = (tab: string) =>
+			html.slice(
+				html.indexOf(`<section id="${tab}"`),
+				html.indexOf("</section>", html.indexOf(`<section id="${tab}"`)),
+			);
+
+		expect(parts).toEqual(["gap", "path", "diff"]);
+		expect(panel("gap")).toContain('<div id="gap-body"></div>');
+		expect(panel("path")).toContain('<div id="path-body"></div>');
+		expect(panel("path")).toContain('<div id="diff-body"></div>');
+	});
+
+	it("puts What changed at the top of the Path tab, hidden until a replan (D33)", async () => {
+		const html = await page();
+		const path = html.slice(html.indexOf('<section id="path"'));
+
+		expect(path).toMatch(
+			/^<section id="path"[^>]*>\s*<article id="diff"[^>]* hidden>/,
+		);
+		expect(path.indexOf("What changed")).toBeLessThan(
+			path.indexOf('id="path-body"'),
+		);
+	});
+
+	it("has a hidden coach panel with the chat and a message box as long as the server takes", async () => {
 		const html = await page();
 
 		expect(html).toMatch(/<section id="coach"[^>]* hidden>/);
@@ -73,15 +132,15 @@ describe("the page (D32)", () => {
 		);
 	});
 
-	it("puts the parts in the order the step asks for", async () => {
+	it("keeps the AI badge above the tabs, so every tab shows it", async () => {
 		const html = await page();
-		const at = (id: string) => html.indexOf(`id="${id}"`);
 
-		expect(at("ai-badge")).toBeLessThan(at("profile-body"));
-		expect(at("profile-body")).toBeLessThan(at("gap"));
-		expect(at("gap")).toBeLessThan(at("path"));
-		expect(at("path")).toBeLessThan(at("diff"));
-		expect(at("diff")).toBeLessThan(at("coach"));
+		expect(html.indexOf('id="ai-badge"')).toBeLessThan(
+			html.indexOf('<div role="tablist"'),
+		);
+		expect(html.indexOf('<div role="tablist"')).toBeLessThan(
+			html.indexOf('<section id="profile"'),
+		);
 	});
 });
 

@@ -31,8 +31,18 @@ import {
 	skillRowView,
 	suggestionsView,
 } from "./profile-view.js";
+import {
+	chosenTab,
+	isTabOn,
+	offTabNote,
+	type Tab,
+	tabForKey,
+	tabFromHash,
+	tabStates,
+	tabs,
+} from "./tabs.js";
 
-// The page in the browser (D32): its state, and the events that change it.
+// The page in the browser (D32, D33): its state, and the events that change it.
 // What to show comes from the pure functions in the other files of src/web.
 
 /** The profile this browser works on; "New profile" forgets it. */
@@ -52,6 +62,8 @@ type State = {
 	chat: CoachTurn[];
 	/** True while the coach is answering. */
 	coachWaiting: boolean;
+	/** The tab shown (D33). */
+	tab: Tab;
 };
 
 /** A message to show, or undefined when all went well. */
@@ -89,34 +101,68 @@ function renderProfile(state: State): void {
 	);
 }
 
-/** Shows a section with its view, or hides it when there is nothing to show. */
-function renderSection<T>(
+/** Fills a part's body with its view, or empties it when there is nothing to show. */
+function renderPart<T>(
 	id: string,
 	value: T | undefined,
 	view: (value: T) => SafeHtml,
 ): void {
-	const section = find(`#${id}`, HTMLElement);
-	section.hidden = value === undefined;
 	show(
 		find(`#${id}-body`, HTMLElement),
 		value === undefined ? html`` : view(value),
 	);
 }
 
-/** The coach is there once there is a path to talk about. */
 function renderCoach(state: State): void {
-	find("#coach", HTMLElement).hidden = state.path === undefined;
 	show(
 		find("#coach-log", HTMLElement),
 		chatView(state.chat, state.coachWaiting),
 	);
 }
 
+/**
+ * Shows the chosen tab's panel and hides the others. Tabs other than Profile
+ * are off, and say why, until there is a profile (D33).
+ */
+function renderTabs(state: State): void {
+	const hasProfile = state.profile !== undefined;
+	for (const { tab, selected, on } of tabStates(state.tab, hasProfile)) {
+		const button = find(`#tab-${tab}`, HTMLButtonElement);
+		button.setAttribute("aria-selected", String(selected));
+		// Only the chosen tab is in the Tab order; the arrow keys reach the others.
+		button.tabIndex = selected ? 0 : -1;
+		if (on) {
+			button.removeAttribute("aria-disabled");
+			button.removeAttribute("title");
+		} else {
+			button.setAttribute("aria-disabled", "true");
+			button.title = offTabNote;
+		}
+		find(`#${tab}`, HTMLElement).hidden = !selected;
+	}
+}
+
+/**
+ * Opens a tab and keeps it in the address, without a new history entry, so a
+ * reload opens it again (D33). The tab bar scrolls into view if it was above.
+ */
+function openTab(state: State, wanted: Tab, focus = false): void {
+	state.tab = chosenTab(wanted, state.profile !== undefined);
+	history.replaceState(null, "", `#${state.tab}`);
+	renderTabs(state);
+	const button = find(`#tab-${state.tab}`, HTMLButtonElement);
+	button.scrollIntoView({ block: "nearest" });
+	if (focus) button.focus();
+}
+
 function renderPlan(state: State): void {
-	renderSection("gap", state.gap, (gap) => gapView(gap, state.catalog));
-	renderSection("path", state.path, pathView);
-	renderSection("diff", state.diff, diffView);
+	renderPart("gap", state.gap, (gap) => gapView(gap, state.catalog));
+	renderPart("path", state.path, pathView);
+	// The "What changed" box, in the Path tab, only after a replan (D26).
+	find("#diff", HTMLElement).hidden = state.diff === undefined;
+	renderPart("diff", state.diff, diffView);
 	renderCoach(state);
+	renderTabs(state);
 }
 
 /** A message in one part of the page: profile, gap, path or coach. */
@@ -187,6 +233,7 @@ function newProfile(state: State): void {
 	});
 	renderProfile(state);
 	renderPlan(state);
+	openTab(state, "profile");
 }
 
 /**
@@ -245,10 +292,10 @@ async function saveProfile(state: State, fields: FormData): Promise<void> {
 		const problem = await loadPlan(state, created.value.id, true);
 		renderProfile(state);
 		renderPlan(state);
-		return say(
-			"profile",
-			problem ?? "Profile created, and your path is ready.",
-		);
+		say("profile", problem ?? "Profile created, and your path is ready.");
+		// The new path is what to look at next (D33).
+		if (problem === undefined) openTab(state, "path");
+		return;
 	}
 	const skills = skillsFromFields(fields, state.catalog);
 	if (!skills.ok) return say("profile", skills.message);
@@ -265,8 +312,10 @@ async function saveProfile(state: State, fields: FormData): Promise<void> {
 	renderPlan(state);
 	say(
 		"profile",
-		problem ?? "Saved. Your path is updated: see what changed below.",
+		problem ?? "Saved. Your path is updated: see what changed in the Path tab.",
 	);
+	// What changed is at the top of the Path tab (D33).
+	if (problem === undefined) openTab(state, "path");
 }
 
 /** Adds a skill to the gap, or removes one, then replans (D7, D26). */
@@ -282,7 +331,8 @@ async function changeGap(
 	state.gap = gap.value;
 	const problem = await replan(state, id);
 	renderPlan(state);
-	say("gap", problem ?? done);
+	// The user stays on the Gap tab; the message says where the change went (D33).
+	say("gap", problem ?? `${done} Your path is updated: see the Path tab.`);
 }
 
 async function addGapSkill(state: State, fields: FormData): Promise<void> {
@@ -468,6 +518,36 @@ function listen(state: State): void {
 		void whileBusy(button, () => save(new FormData(form)));
 	});
 
+	// The tab bar (D33): a click opens a tab; the arrow keys, Home and End move between tabs.
+	const tabList = find("[role=tablist]", HTMLElement);
+	const tabOf = (target: EventTarget | null): Tab | undefined => {
+		const button =
+			target instanceof Element ? target.closest("[role=tab]") : null;
+		return tabs.find((tab) => button?.id === `tab-${tab}`);
+	};
+	tabList.addEventListener("click", (event) => {
+		const tab = tabOf(event.target);
+		if (tab === undefined) return;
+		if (!isTabOn(tab, state.profile !== undefined)) {
+			return say("profile", `${offTabNote}.`);
+		}
+		openTab(state, tab);
+	});
+	tabList.addEventListener("keydown", (event) => {
+		const tab = tabOf(event.target);
+		const next =
+			tab === undefined
+				? undefined
+				: tabForKey(tab, event.key, state.profile !== undefined);
+		if (next === undefined) return;
+		event.preventDefault();
+		openTab(state, next, true);
+	});
+	// A hash typed in the address bar, such as #gap, opens that tab.
+	window.addEventListener("hashchange", () => {
+		openTab(state, tabFromHash(location.hash, state.profile !== undefined));
+	});
+
 	// Ctrl+Enter (or Cmd+Enter) sends the message to the coach.
 	document.addEventListener("keydown", (event) => {
 		const el = event.target;
@@ -493,6 +573,7 @@ async function start(): Promise<void> {
 		diff: undefined,
 		chat: [],
 		coachWaiting: false,
+		tab: "profile",
 	};
 	const problem =
 		state.profile === undefined
@@ -501,7 +582,14 @@ async function start(): Promise<void> {
 	renderBadge(state);
 	renderProfile(state);
 	renderPlan(state);
+	// The tab in the address, unless loading failed: then Profile, with the problem.
 	if (problem !== undefined) say("profile", problem);
+	openTab(
+		state,
+		problem === undefined
+			? tabFromHash(location.hash, state.profile !== undefined)
+			: "profile",
+	);
 	listen(state);
 }
 
