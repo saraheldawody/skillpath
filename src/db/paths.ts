@@ -1,4 +1,5 @@
 import { asc, desc, eq, sql } from "drizzle-orm";
+import type { AiMeta } from "../domain/ai-meta.js";
 import {
 	type Path,
 	type PathStep,
@@ -30,6 +31,8 @@ export type PathPlan = {
 	goal: Goal;
 	weeklyHours: number;
 	path: Omit<Path, "steps"> & { steps: readonly PlanStep[] };
+	/** How the AI tips were made (D24). Left out when the AI was not asked. */
+	meta?: AiMeta;
 };
 
 /**
@@ -56,6 +59,8 @@ export function savePath(
 				goal: plan.goal,
 				weeklyHours: plan.weeklyHours,
 				totalHours: plan.path.totalHours,
+				aiSource: plan.meta?.source ?? null,
+				aiNote: plan.meta?.source === "fallback" ? plan.meta.note : null,
 			})
 			.returning({ id: paths.id })
 			.get();
@@ -124,7 +129,19 @@ function readPath(conn: Conn, id: string): SavedPath | undefined {
 			status: s.status,
 			tip: storedTip(s),
 		})),
+		...storedMeta(row),
 	});
+}
+
+/** The two meta columns back as { meta }, or as nothing when the AI was not asked. */
+function storedMeta(row: { aiSource: string | null; aiNote: string | null }) {
+	if (row.aiSource === null) return {};
+	return {
+		meta:
+			row.aiNote === null
+				? { source: row.aiSource }
+				: { source: row.aiSource, note: row.aiNote },
+	};
 }
 
 /** A tip as the three path_steps columns (D22). */

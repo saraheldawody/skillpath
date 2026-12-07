@@ -6,6 +6,7 @@ import {
 	text,
 	uniqueIndex,
 } from "drizzle-orm/sqlite-core";
+import { aiSources } from "../domain/ai-meta.js";
 import { gapReasons } from "../domain/gap.js";
 import { stepStatuses, tipActions } from "../domain/path.js";
 import type { Goal } from "../domain/profile.js";
@@ -114,11 +115,21 @@ export const paths = sqliteTable(
 		createdAt: integer("created_at", { mode: "timestamp" })
 			.notNull()
 			.default(sql`(unixepoch())`),
+		// How the AI tips were made (D24). Both empty when the AI was not asked.
+		aiSource: text("ai_source", { enum: aiSources }),
+		aiNote: text("ai_note"),
 	},
 	(t) => [
 		check("paths_weekly_hours_range", sql`${t.weeklyHours} BETWEEN 1 AND 168`),
 		check("paths_total_hours_not_negative", sql`${t.totalHours} >= 0`),
 		check("paths_goal_is_json", sql`json_valid(${t.goal})`),
+		check(
+			"paths_ai_meta_fields",
+			// IS and coalesce matter, as in path_steps_tip_fields: a NULL check passes.
+			sql`(${t.aiSource} IS NULL AND ${t.aiNote} IS NULL)
+				OR (${t.aiSource} IS 'ai' AND ${t.aiNote} IS NULL)
+				OR (${t.aiSource} IS 'fallback' AND coalesce(${t.aiNote}, '') <> '')`,
+		),
 	],
 );
 

@@ -27,7 +27,7 @@ const understand = (app: ReturnType<typeof buildApp>, body?: object) =>
 	});
 
 describe("POST /goals/understand (D19)", () => {
-	it("returns the AI's suggestions, with source ai", async () => {
+	it("returns the AI's suggestions, with meta source ai (D23)", async () => {
 		const { app } = start({
 			answer: {
 				skills: [
@@ -46,7 +46,7 @@ describe("POST /goals/understand (D19)", () => {
 
 		expect(res.statusCode).toBe(200);
 		expect(res.json()).toEqual({
-			source: "ai",
+			meta: { source: "ai" },
 			skills: [
 				{
 					skillId: 75,
@@ -64,7 +64,7 @@ describe("POST /goals/understand (D19)", () => {
 		});
 	});
 
-	it("returns the fallback, with roles to pick from, when the AI fails", async () => {
+	it("returns the fallback, with a note in meta and roles to pick from, when the AI fails", async () => {
 		const { app } = start({ error: { kind: "provider-down" } });
 
 		const res = await understand(app, { text: "A RAG chatbot in Python" });
@@ -72,9 +72,11 @@ describe("POST /goals/understand (D19)", () => {
 		expect(res.statusCode).toBe(200);
 		const body = res.json();
 		expect(body).toMatchObject({
-			source: "fallback",
 			skills: [{ skillName: "RAG" }, { skillName: "Python" }],
-			message: expect.stringContaining("Confirm them, or pick a role"),
+			meta: {
+				source: "fallback",
+				note: expect.stringContaining("Confirm them, or pick a role"),
+			},
 		});
 		expect(body.roles).toHaveLength(dataset.roles.length);
 		expect(body.roles[0]).toEqual({

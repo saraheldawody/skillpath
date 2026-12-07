@@ -150,6 +150,28 @@ describe("savePath", () => {
 		expect(db.select().from(paths).all()).toEqual([]);
 	});
 
+	it.each([
+		{ source: "ai" as const },
+		{ source: "fallback" as const, note: "AI tips not available right now" },
+	])("saves the path's meta and reads it back (D24): %o", (meta) => {
+		const saved = savePath(db, profileId, { ...plan, meta });
+
+		expect(saved?.meta).toEqual(meta);
+		expect(getLatestPath(db, profileId)?.meta).toEqual(meta);
+	});
+
+	it("saves a path without meta when the AI was not asked, and reads it back without one", () => {
+		savePath(db, profileId, plan);
+
+		expect(getLatestPath(db, profileId)).not.toHaveProperty("meta");
+		expect(
+			db
+				.select({ aiSource: paths.aiSource, aiNote: paths.aiNote })
+				.from(paths)
+				.get(),
+		).toEqual({ aiSource: null, aiNote: null });
+	});
+
 	it("saves a path with no steps", () => {
 		const empty = { ...plan, path: { steps: [], totalHours: 0, weeks: 0 } };
 

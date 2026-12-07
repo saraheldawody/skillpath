@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildGraph } from "../../src/domain/graph.js";
 import { createFakeClient, type FakeReply } from "../../src/llm/fake-client.js";
 import {
-	fallbackMessages,
+	fallbackNotes,
 	goalSkillsPrompt,
 	goalSkillsSystem,
 	understandGoal,
@@ -70,7 +70,6 @@ describe("understandGoal (D19)", () => {
 		});
 
 		expect(await result).toEqual({
-			source: "ai",
 			skills: [
 				{
 					skillId: idOf("RAG"),
@@ -85,6 +84,7 @@ describe("understandGoal (D19)", () => {
 					label: "not in skill graph",
 				},
 			],
+			meta: { source: "ai" },
 		});
 	});
 
@@ -123,10 +123,9 @@ describe("understandGoal (D19)", () => {
 			const { result } = understand({ error });
 
 			expect(await result).toEqual({
-				source: "fallback",
 				skills: foundInGoal,
-				message: fallbackMessages.aiUnavailable,
 				roles,
+				meta: { source: "fallback", note: fallbackNotes.aiUnavailable },
 			});
 		},
 	);
@@ -137,10 +136,9 @@ describe("understandGoal (D19)", () => {
 		});
 
 		expect(await result).toEqual({
-			source: "fallback",
 			skills: foundInGoal,
-			message: fallbackMessages.aiUnusable,
 			roles,
+			meta: { source: "fallback", note: fallbackNotes.aiUnusable },
 		});
 	});
 
@@ -151,10 +149,9 @@ describe("understandGoal (D19)", () => {
 		);
 
 		expect(await result).toEqual({
-			source: "fallback",
 			skills: [],
-			message: fallbackMessages.noneFound,
 			roles,
+			meta: { source: "fallback", note: fallbackNotes.noneFound },
 		});
 	});
 });
@@ -175,10 +172,10 @@ describe("understandGoal through the real AI SDK provider", () => {
 		});
 
 		expect(result).toEqual({
-			source: "ai",
 			skills: [
 				{ skillId: idOf("RAG"), skillName: "RAG", level: 3, why: "core" },
 			],
+			meta: { source: "ai" },
 		});
 		const schema = JSON.stringify(sent[0]?.output_config.format.schema);
 		for (const keyword of unsupportedSchemaKeywords) {

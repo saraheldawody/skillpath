@@ -26,15 +26,6 @@ const pathResponseSchema = savedPathSchema.extend({
 	),
 });
 
-/** A newly built path also says how its AI tips were made (D21). */
-const builtPathResponseSchema = pathResponseSchema.extend({
-	tips: z.discriminatedUnion("source", [
-		z.strictObject({ source: z.literal("ai") }),
-		z.strictObject({ source: z.literal("none") }),
-		z.strictObject({ source: z.literal("fallback"), message: z.string() }),
-	]),
-});
-
 function withNames(path: SavedPath, graph: SkillGraph) {
 	return {
 		...path,
@@ -62,7 +53,7 @@ export const pathRoutes: FastifyPluginAsyncZod<PathRoutesOptions> = async (
 		{
 			schema: {
 				params: profileParams,
-				response: { 201: builtPathResponseSchema, 404: notFoundSchema },
+				response: { 201: pathResponseSchema, 404: notFoundSchema },
 			},
 		},
 		async (request, reply) => {
@@ -78,7 +69,7 @@ export const pathRoutes: FastifyPluginAsyncZod<PathRoutesOptions> = async (
 			if (!result.ok) throw serverError(result.error);
 
 			// The AI suggests changes per step; checkPathTips decides (D21).
-			const { tips, changes } = await suggestPathTips(
+			const { changes, meta } = await suggestPathTips(
 				result.path.steps,
 				profile.skills,
 				{ llm, graph },
@@ -87,12 +78,13 @@ export const pathRoutes: FastifyPluginAsyncZod<PathRoutesOptions> = async (
 				goal: profile.goal,
 				weeklyHours: profile.weeklyHours,
 				path: applyPathTips(result.path.steps, changes, profile.weeklyHours),
+				...(meta === undefined ? {} : { meta }),
 			});
 			if (saved === undefined) return reply.code(404).send(notFound(id));
 			return reply
 				.code(201)
 				.header("location", `/profiles/${id}/path`)
-				.send({ ...withNames(saved, graph), tips });
+				.send(withNames(saved, graph));
 		},
 	);
 

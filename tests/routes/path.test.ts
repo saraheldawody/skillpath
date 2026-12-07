@@ -247,7 +247,7 @@ describe("POST /profiles/:id/path with AI tips (D21)", () => {
 
 		expect(res.statusCode).toBe(201);
 		const body = res.json();
-		expect(body.tips).toEqual({ source: "ai" });
+		expect(body.meta).toEqual({ source: "ai" });
 		expect(stepsOf(body)).toEqual([
 			{
 				skillName: "DevOps",
@@ -273,7 +273,9 @@ describe("POST /profiles/:id/path with AI tips (D21)", () => {
 		]);
 		// Docker 12 + Kubernetes 45 = 57 hours; the skipped DevOps step does not count.
 		expect(body).toMatchObject({ totalHours: 57, weeks: 6 });
-		expect(stepsOf((await read(app, id)).json())).toEqual(stepsOf(body));
+		const saved = (await read(app, id)).json();
+		expect(stepsOf(saved)).toEqual(stepsOf(body));
+		expect(saved.meta).toEqual({ source: "ai" });
 	});
 
 	it("sends the AI the user's skills and the steps, not the profile's name", async () => {
@@ -293,7 +295,7 @@ describe("POST /profiles/:id/path with AI tips (D21)", () => {
 		expect(request?.prompt).not.toContain(newProfile.name);
 	});
 
-	it("keeps the path as built when the AI fails, and says tips are not available", async () => {
+	it("keeps the path as built when the AI fails, and says so in meta, also when read later", async () => {
 		const app = start(
 			dataset,
 			createFakeClient({ error: { kind: "provider-down" } }),
@@ -304,10 +306,12 @@ describe("POST /profiles/:id/path with AI tips (D21)", () => {
 
 		expect(res.statusCode).toBe(201);
 		const body = res.json();
-		expect(body.tips).toEqual({
+		const fallback = {
 			source: "fallback",
-			message: "AI tips not available right now",
-		});
+			note: "AI tips not available right now",
+		};
+		expect(body.meta).toEqual(fallback);
+		expect((await read(app, id)).json().meta).toEqual(fallback);
 		expect(stepsOf(body)).toEqual([
 			{ skillName: "DevOps", hours: 16, status: "todo", tip: null },
 			{ skillName: "Docker", hours: 24, status: "todo", tip: null },
@@ -316,28 +320,30 @@ describe("POST /profiles/:id/path with AI tips (D21)", () => {
 		expect(body).toMatchObject({ totalHours: 85, weeks: 9 });
 	});
 
-	it("does not ask the AI for a user with no skills", async () => {
+	it("does not ask the AI for a user with no skills, and gives no meta", async () => {
 		const llm = createFakeClient({ answer: { steps: [] } });
 		const app = start(dataset, llm);
 		const id = await create(app);
 
 		const res = await build(app, id);
 
-		expect(res.json().tips).toEqual({ source: "none" });
+		expect(res.json()).not.toHaveProperty("meta");
+		expect((await read(app, id)).json()).not.toHaveProperty("meta");
 		expect(llm.requests).toEqual([]);
 	});
 });
 
 describe("GET /profiles/:id/path", () => {
-	it("reads back the saved path, without the build's tips source", async () => {
+	it("reads back the saved path, with its meta (D24)", async () => {
 		const app = start();
-		const id = await create(app);
-		const { tips, ...built } = (await build(app, id)).json();
+		// With a skill, the AI is asked; the test's AI is off, so meta is a fallback.
+		const id = await create(app, { skills: [{ skillId: 75, level: 4 }] });
+		const built = (await build(app, id)).json();
 
 		const res = await read(app, id);
 
 		expect(res.statusCode).toBe(200);
-		expect(tips).toBeDefined();
+		expect(built.meta).toMatchObject({ source: "fallback" });
 		expect(res.json()).toEqual(built);
 	});
 

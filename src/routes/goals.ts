@@ -1,5 +1,6 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { aiMetaSchema } from "../domain/ai-meta.js";
 import type { Dataset } from "../domain/data.js";
 import { goalSkillSuggestionSchema } from "../domain/goal-skills.js";
 import { buildGraph } from "../domain/graph.js";
@@ -13,16 +14,16 @@ const understandBody = z.strictObject({
 	text: z.string().trim().min(1).max(2000),
 });
 
-const understandResponse = z.discriminatedUnion("source", [
+/** Suggestions with meta (D23); a fallback also offers the roles to pick from. */
+const understandResponse = z.union([
 	z.strictObject({
-		source: z.literal("ai"),
 		skills: z.array(goalSkillSuggestionSchema),
+		meta: aiMetaSchema.options[0],
 	}),
 	z.strictObject({
-		source: z.literal("fallback"),
 		skills: z.array(goalSkillSuggestionSchema),
-		message: z.string(),
 		roles: z.array(z.strictObject({ id: z.string(), name: z.string() })),
+		meta: aiMetaSchema.options[1],
 	}),
 ]);
 

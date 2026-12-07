@@ -78,8 +78,8 @@ describe("suggestPathTips (D21)", () => {
 			},
 		});
 
-		const { tips, changes } = await result;
-		expect(tips).toEqual({ source: "ai" });
+		const { meta, changes } = await result;
+		expect(meta).toEqual({ source: "ai" });
 		expect([...changes]).toEqual([
 			[177, { action: "skip", reason: "Python covers this" }],
 			[13, { action: "shorten", hours: 16, reason: dockerTip.reason }],
@@ -92,8 +92,8 @@ describe("suggestPathTips (D21)", () => {
 		});
 
 		expect(await result).toEqual({
-			tips: { source: "ai" },
 			changes: new Map(),
+			meta: { source: "ai" },
 		});
 	});
 
@@ -127,11 +127,8 @@ describe("suggestPathTips (D21)", () => {
 			const { result } = suggest(reply);
 
 			expect(await result).toEqual({
-				tips: {
-					source: "fallback",
-					message: "AI tips not available right now",
-				},
 				changes: new Map(),
+				meta: { source: "fallback", note: "AI tips not available right now" },
 			});
 			expect(tipsNotAvailable).toBe("AI tips not available right now");
 		},
@@ -145,19 +142,20 @@ describe("suggestPathTips (D21)", () => {
 			mySkills: [{ skillId: 9999, level: 3 }],
 			mySteps: steps,
 		},
-	])("does not ask the AI when $label", async ({ mySkills, mySteps }) => {
-		const { llm, result } = suggest(
-			{ answer: { steps: [] } },
-			mySkills,
-			mySteps,
-		);
+	])(
+		"does not ask the AI, and gives no meta, when $label",
+		async ({ mySkills, mySteps }) => {
+			const { llm, result } = suggest(
+				{ answer: { steps: [] } },
+				mySkills,
+				mySteps,
+			);
 
-		expect(await result).toEqual({
-			tips: { source: "none" },
-			changes: new Map(),
-		});
-		expect(llm.requests).toEqual([]);
-	});
+			// toStrictEqual: meta must be left out, not set to undefined.
+			expect(await result).toStrictEqual({ changes: new Map() });
+			expect(llm.requests).toEqual([]);
+		},
+	);
 });
 
 describe("pathTipsPrompt", () => {
@@ -183,12 +181,12 @@ describe("suggestPathTips through the real AI SDK provider", () => {
 	it("sends a schema Claude accepts and checks the answer", async () => {
 		const { llm, sent } = clientWithFakeAnthropic({ steps: [dockerTip] });
 
-		const { tips, changes } = await suggestPathTips(steps, skills, {
+		const { meta, changes } = await suggestPathTips(steps, skills, {
 			llm,
 			graph,
 		});
 
-		expect(tips).toEqual({ source: "ai" });
+		expect(meta).toEqual({ source: "ai" });
 		expect(changes.get(13)).toEqual({
 			action: "shorten",
 			hours: 16,

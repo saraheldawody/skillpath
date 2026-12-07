@@ -8,6 +8,7 @@ import {
 	profileSkills,
 	profiles,
 } from "../../src/db/schema.js";
+import { aiSources } from "../../src/domain/ai-meta.js";
 import { gapReasons } from "../../src/domain/gap.js";
 import { stepStatuses, tipActions } from "../../src/domain/path.js";
 
@@ -288,6 +289,52 @@ describe("database schema", () => {
 					.run(),
 			),
 		).toBe("CHECK constraint failed: paths_total_hours_not_negative");
+	});
+
+	describe("path meta (D24)", () => {
+		const setMeta = (aiSource: string | null, aiNote: string | null) =>
+			db.run(
+				sql`UPDATE paths SET ai_source = ${aiSource}, ai_note = ${aiNote}`,
+			);
+
+		it.each<{ label: string; source: string | null; note: string | null }>([
+			{ label: "no meta", source: null, note: null },
+			{ label: "an AI answer", source: "ai", note: null },
+			{ label: "a fallback with a note", source: "fallback", note: "x" },
+		])("accepts $label", ({ source, note }) => {
+			insertPath(insertProfile());
+
+			setMeta(source, note);
+
+			expect(
+				db
+					.select({ aiSource: paths.aiSource, aiNote: paths.aiNote })
+					.from(paths)
+					.get(),
+			).toEqual({ aiSource: source, aiNote: note });
+		});
+
+		it.each<{ label: string; source: string | null; note: string | null }>([
+			{ label: "a fallback without a note", source: "fallback", note: null },
+			{ label: "a fallback with an empty note", source: "fallback", note: "" },
+			{ label: "an AI answer with a note", source: "ai", note: "x" },
+			{ label: "a note without a source", source: null, note: "x" },
+			{
+				label: "a source other than ai or fallback",
+				source: "none",
+				note: null,
+			},
+		])("rejects $label", ({ source, note }) => {
+			insertPath(insertProfile());
+
+			expect(failure(() => setMeta(source, note))).toBe(
+				"CHECK constraint failed: paths_ai_meta_fields",
+			);
+		});
+
+		it("knows every source the domain has (a new one needs a new check)", () => {
+			expect(aiSources).toEqual(["ai", "fallback"]);
+		});
 	});
 
 	describe("path steps", () => {

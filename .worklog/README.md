@@ -265,7 +265,7 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (a) for all three. A tip that fails a check leaves its step as it is. The response's `tips.source` is `ai` (even when every tip was dropped), `fallback` with the message, or `none` when the AI is not asked (no steps, or no listed skill a tip could name).
 - **Why:** the AI only proposes, so a wrong answer can at worst leave a step as it is or halve it. Tipping while building keeps the fallback simple: the path as built. `basedOn` is a field code can check, not prose to guess from. Steps the user added are their own choice, so the AI may not remove them. Trade-off: building a path waits for the AI (with AI off or the circuit open it returns at once), and a good tip that writes "Node" for "Node.js" is dropped.
 - **Agent's role:** the agent listed the options and recommended (a) for all three; I chose the recommendations. Breaking each rule on purpose made a test fail, after one test was made stricter: it missed a `keep` that came with hours, `basedOn` and a reason. TODO(Sarah): add how you steered the agent here, if you did.
-- **Commits:**
+- **Commits:** `7357f13`
 - **Looking back:**
 
 ### D22. AI tips are saved as three columns on path steps
@@ -277,6 +277,30 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (a). A skipped step gets status `skipped` and leaves the total hours; a shortened step keeps its old hours in `planned_hours`. A database check keeps the three columns consistent and a shorten at half the planned hours or more. Migration 0003 keeps the old steps, with no tip.
 - **Why:** the reason stays with its step, and the database guards the 50% rule as well as the code, in line with D5 (tables for lists, JSON only for the goal). (b) loses the why after the first screen, and the database cannot check (c). Trade-off: the migration rebuilds the `path_steps` table, because SQLite cannot add a check to an existing table.
 - **Agent's role:** the agent listed the options and recommended (a); I chose it. As with migration 0002, drizzle-kit's migration copied the new columns from the old table, which does not have them; the agent fixed it by hand and ran it on a database that had steps. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:** `7357f13`
+- **Looking back:**
+
+### D23. Every answer that used AI says so in one meta field
+
+- **When:** day 4
+- **Area:** interface
+- **Context:** two answers use AI: goal suggestions (D19) gave `source` and `message` at the top level, and a new path (D21) gave `tips: { source: ai, none or fallback, message? }`. The screen will show the source as a small badge, so each answer that used AI should say it the same way: `meta: { source: "ai" | "fallback", note? }`. Open: what an answer made without the AI says, what happens to the old fields, and when there is a note.
+- **Options considered:** without the AI: (a) no `meta`, (b) keep `"none"` as a third source, (c) `fallback` with a note. Old fields: (a) move them into `meta`, (b) keep them and add `meta`. Notes: (a) only on fallbacks, (b) also on AI answers whose checks dropped something.
+- **Choice:** (a) for all three. `source`, `message` and `tips` are gone; the goal fallback keeps `roles`, which are data. An AI answer has no note, and a fallback always has one, saying why the AI was not used and what to do. Code and the database check both rules.
+- **Why:** the badge has one place and two values. No screen used the old shapes yet, so moving them cost nothing, while keeping both copies would let them disagree. "none" would be a third badge state that says nothing, and calling it a fallback would claim the AI failed. Trade-off: the badge cannot say how many AI suggestions the checks dropped; that can come later.
+- **Agent's role:** the agent listed the options and recommended (a) for all three; I chose the recommendations. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:**
+- **Looking back:**
+
+### D24. A saved path keeps how its AI tips were made
+
+- **When:** day 4
+- **Area:** data
+- **Context:** a path's tips are made once, when it is built (D21), but the screen will usually load the path later with `GET /profiles/:id/path`. Without saving it, the badge would vanish on reload.
+- **Options considered:** (a) two optional columns on `paths`, `ai_source` and `ai_note`, so reading the path gives the same `meta` as building it; (b) only the build answer has `meta`, and the saved step tips still show what the AI changed.
+- **Choice:** (a). Old paths and paths built without asking the AI have no `meta`. A database check allows no source and no note, `ai` without a note, or `fallback` with a note.
+- **Why:** how a path was made belongs to the path, so the badge should not depend on which call loaded it. Trade-off: one more migration.
+- **Agent's role:** the agent listed both options and recommended (a); I chose it. drizzle-kit's migration rebuilt `paths` to add the check. The agent ran it on a database with data and found that it deletes every path step: migrations run in a transaction, where turning foreign keys off does nothing, so dropping `paths` cascades to its steps. It wrote the migration by hand with `ADD COLUMN` and added a test that upgrades a database with data from migration 0002. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:**
 - **Looking back:**
 

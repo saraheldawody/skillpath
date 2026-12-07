@@ -1,3 +1,4 @@
+import type { AiAnswerMeta, FallbackMeta } from "../domain/ai-meta.js";
 import type { Role, Skill } from "../domain/data.js";
 import {
 	checkGoalSkills,
@@ -12,15 +13,14 @@ import type { LlmClient } from "./client.js";
 // AI job A: a free-text goal to skills (D19). The AI suggests; code checks
 // its answer; without a usable answer, the goal text is searched instead.
 
+/** The suggestions, and how they were made (D23). A fallback's note says what the user can do. */
 export type GoalUnderstanding =
-	| { readonly source: "ai"; readonly skills: GoalSkillSuggestion[] }
+	| { readonly skills: GoalSkillSuggestion[]; readonly meta: AiAnswerMeta }
 	| {
-			readonly source: "fallback";
 			readonly skills: GoalSkillSuggestion[];
-			/** For the screen: why the AI was not used, and what the user can do. */
-			readonly message: string;
 			/** Roles to pick from instead. */
 			readonly roles: { readonly id: string; readonly name: string }[];
+			readonly meta: FallbackMeta;
 	  };
 
 export type UnderstandGoalDeps = {
@@ -46,7 +46,7 @@ export function goalSkillsPrompt(
 	return `Skills:\n${list}\n\nGoal:\n<goal>\n${goal}\n</goal>`;
 }
 
-export const fallbackMessages = {
+export const fallbackNotes = {
 	aiUnavailable:
 		"AI is not available right now, so these skills come from words in your goal. Confirm them, or pick a role.",
 	aiUnusable:
@@ -67,20 +67,21 @@ export async function understandGoal(
 	});
 	if (result.ok) {
 		const checked = checkGoalSkills(result.value, graph);
-		if (checked.length > 0) return { source: "ai", skills: checked };
+		if (checked.length > 0) {
+			return { skills: checked, meta: { source: "ai" } };
+		}
 	}
 
 	const found = findSkillsInText(goal, graph);
-	const message =
+	const note =
 		found.length === 0
-			? fallbackMessages.noneFound
+			? fallbackNotes.noneFound
 			: result.ok
-				? fallbackMessages.aiUnusable
-				: fallbackMessages.aiUnavailable;
+				? fallbackNotes.aiUnusable
+				: fallbackNotes.aiUnavailable;
 	return {
-		source: "fallback",
 		skills: found,
-		message,
 		roles: roles.map(({ id, name }) => ({ id, name })),
+		meta: { source: "fallback", note },
 	};
 }

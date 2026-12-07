@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aiMetaSchema } from "./ai-meta.js";
 import type { Estimates, Prereq } from "./data.js";
 import * as field from "./fields.js";
 import { type GapItem, gapItemSchema } from "./gap.js";
@@ -34,7 +35,11 @@ export const stepTipSchema = z.discriminatedUnion("action", [
 	z.strictObject({ action: z.literal("skip"), reason: z.string().min(1) }),
 ]);
 
-/** A path as it is saved: steps get a position, a status and any AI tip, and the plan keeps its goal and weekly hours. */
+/**
+ * A path as it is saved: steps get a position, a status and any AI tip, and
+ * the plan keeps its goal and weekly hours. meta says how the AI tips were
+ * made (D24); a path built without asking the AI has none.
+ */
 export const savedPathSchema = z.strictObject({
 	id: z.uuid(),
 	createdAt: z.iso.datetime(),
@@ -49,6 +54,7 @@ export const savedPathSchema = z.strictObject({
 			tip: stepTipSchema.nullable(),
 		}),
 	),
+	meta: aiMetaSchema.optional(),
 });
 
 export type PathStep = z.infer<typeof pathStepSchema>;

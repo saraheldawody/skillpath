@@ -1,3 +1,4 @@
+import type { AiMeta } from "../domain/ai-meta.js";
 import type { SkillGraph } from "../domain/graph.js";
 import type { PlannedStep } from "../domain/path.js";
 import {
@@ -19,18 +20,14 @@ export type PromptStep = Pick<
 	"skillId" | "skillName" | "fromLevel" | "toLevel" | "hours" | "reason"
 >;
 
-/**
- * How the tips were made, for the screen. "none": the AI was not asked,
- * because the path has no steps or the user lists no skills a tip could name.
- */
-export type PathTipsSource =
-	| { readonly source: "ai" | "none" }
-	| { readonly source: "fallback"; readonly message: string };
-
 export type PathTipsOutcome = {
-	readonly tips: PathTipsSource;
 	/** Checked changes, by step skill id. Empty unless the AI answered. */
 	readonly changes: ReadonlyMap<number, StepChange>;
+	/**
+	 * How the tips were made (D23). Left out when the AI was not asked,
+	 * because the path has no steps or the user lists no skills a tip could name.
+	 */
+	readonly meta?: AiMeta;
 };
 
 export type PathTipsDeps = {
@@ -75,7 +72,7 @@ export async function suggestPathTips(
 ): Promise<PathTipsOutcome> {
 	const known = knownSkills(skills, graph);
 	if (steps.length === 0 || known.length === 0) {
-		return { tips: { source: "none" }, changes: noChanges };
+		return { changes: noChanges };
 	}
 	const result = await llm.generate({
 		feature: "path-tips",
@@ -85,12 +82,12 @@ export async function suggestPathTips(
 	});
 	if (!result.ok) {
 		return {
-			tips: { source: "fallback", message: tipsNotAvailable },
 			changes: noChanges,
+			meta: { source: "fallback", note: tipsNotAvailable },
 		};
 	}
 	return {
-		tips: { source: "ai" },
 		changes: checkPathTips(result.value, steps, known),
+		meta: { source: "ai" },
 	};
 }

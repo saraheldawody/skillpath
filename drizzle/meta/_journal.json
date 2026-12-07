@@ -29,6 +29,13 @@
       "when": 1796599218588,
       "tag": "0003_path_step_tips",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796600874576,
+      "tag": "0004_path_ai_meta",
+      "breakpoints": true
     }
   ]
 }
