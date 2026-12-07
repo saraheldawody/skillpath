@@ -24,7 +24,7 @@
 - "Commits": after committing, add the short hashes
   (`git log --grep="Decision: D4" --format=%h`).
 - "Looking back": leave empty until day 5.
-- Keep the file under 400 lines. No names, emails, paths or account IDs in it.
+- Keep the file under 500 lines. No names, emails, paths or account IDs in it.
 
 # Commits
 - Show me the commit message before you commit.
