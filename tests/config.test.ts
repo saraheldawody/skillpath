@@ -3,6 +3,7 @@ import { inspect, parseEnv } from "node:util";
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
 import {
+	aiStatus,
 	ConfigError,
 	defaultModel,
 	defaultTimeoutMs,
@@ -178,6 +179,27 @@ describe("the API key", () => {
 		expect(inspect(key)).toBe("[hidden]");
 		expect(Object.isFrozen(key)).toBe(true);
 	});
+});
+
+describe("aiStatus (D32)", () => {
+	const llm = (env: Record<string, string>): LlmConfig => loadConfig(env).llm;
+
+	it("is on when a key is set", () => {
+		expect(aiStatus(llm({ ANTHROPIC_API_KEY: fakeKey }))).toBe("on");
+	});
+
+	it("is off without a key", () => {
+		expect(aiStatus(llm({}))).toBe("off");
+	});
+
+	it.each(llmFaults)(
+		"is off when LLM_FAULT=%s makes every call fail",
+		(fault) => {
+			expect(
+				aiStatus(llm({ ANTHROPIC_API_KEY: fakeKey, LLM_FAULT: fault })),
+			).toBe("off");
+		},
+	);
 });
 
 describe("logLlmConfig", () => {

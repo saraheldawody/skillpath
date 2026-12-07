@@ -8,10 +8,12 @@
 		"node": ">=22"
 	},
 	"scripts": {
-		"dev": "tsx watch --env-file-if-exists=.env src/server.ts",
+		"dev": "pnpm build:web && tsx watch --env-file-if-exists=.env src/server.ts",
+		"dev:web": "pnpm build:web --watch",
 		"start": "node --env-file-if-exists=.env dist/server.js",
-		"build": "tsc -p tsconfig.build.json",
-		"typecheck": "tsc --noEmit",
+		"build": "tsc -p tsconfig.build.json && pnpm build:web",
+		"build:web": "esbuild src/web/app.ts --bundle --format=esm --target=es2022 --sourcemap --outfile=public/app.js",
+		"typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.web.json",
 		"lint": "biome check .",
 		"test": "vitest run",
 		"check": "pnpm typecheck && pnpm lint && pnpm test",
@@ -33,6 +35,7 @@
 	"packageManager": "pnpm@12.26.0",
 	"dependencies": {
 		"@ai-sdk/anthropic": "^4.0.114",
+		"@fastify/static": "^11.0.0",
 		"ai": "^7.1.0",
 		"better-sqlite3": "^13.2.0",
 		"drizzle-orm": "^0.45.4",
@@ -46,6 +49,7 @@
 		"@types/better-sqlite3": "^9.6.0",
 		"@types/node": "^26.6.11",
 		"drizzle-kit": "^0.31.11",
+		"esbuild": "^0.28.2",
 		"tsx": "^4.23.15",
 		"typescript": "^7.0.2",
 		"vitest": "^5.1.2"

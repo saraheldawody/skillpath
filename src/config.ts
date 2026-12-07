@@ -126,6 +126,16 @@ export function loadConfig(
 	};
 }
 
+/**
+ * "on" when a key is set and no LLM_FAULT makes every call fail, for the
+ * page's badge (D32). The badge then follows each answer's meta.
+ */
+export function aiStatus(
+	llm: Pick<LlmConfig, "apiKey" | "fault">,
+): "on" | "off" {
+	return llm.apiKey !== undefined && llm.fault === undefined ? "on" : "off";
+}
+
 /** Says once, at start-up, whether AI is on, with which model and fault. Never logs the key. */
 export function logLlmConfig(
 	log: Pick<FastifyBaseLogger, "info" | "warn">,

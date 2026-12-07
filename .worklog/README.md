@@ -385,6 +385,18 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (a): seven tools with Zod inputs (D29), rules shared with the buttons (D28), at most 5 steps behind our LLM client (D30). Tests run the real agent with the AI SDK's mock model (`ai/test`): a move that breaks the order leaves the path as it was and the reply gives the reason; a skip changes it.
 - **Why:** the same line as D21: the AI suggests, code decides. With (a) the AI can only ask for changes the rules allow, one at a time, and each refusal has a reason to explain. With (b) one answer could drop done work, put a skill before its prerequisite or invent a skill, and code would have to compare the whole text with the old path. Trade-off: an answer takes several model calls, and the agent cannot make a change no tool offers.
 - **Agent's role:** I set (a) in the step texts (checked tools, refusals as `{ ok: false, reason }`). The agent built it (D28-D30) and wrote the mock-model tests; breaking the rules they cover (7 changes) made them fail. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:** `a3fd0cc`
+- **Looking back:**
+
+### D32. The screen: one TypeScript page bundled by esbuild, not a React app or htmx
+
+- **When:** day 4
+- **Area:** screen
+- **Context:** one plain page shows the AI status, the profile, the gap, the path with its buttons, what a change did, and the coach chat. It must work with AI off, and stay small enough for the five-day window.
+- **Options considered:** (a) static HTML with classless Pico.css from a CDN, and the logic in TypeScript (`src/web/app.ts`) bundled by esbuild and served by Fastify; (b) a React app with its own build and dev server; (c) HTML rendered by the server, with htmx swapping parts of the page.
+- **Choice:** (a). The page parses every answer with the Zod schemas the routes answer with (`src/api/schemas.ts`), and builds HTML only with an `html` template that escapes every value. What to show is in pure functions tested with Vitest; `app.ts` only wires browser events. Smaller choices: the badge starts from `GET /status` (on when a key is set and no `LLM_FAULT`) and then follows each answer's `meta`; the profile id is kept in localStorage, with a "New profile" button; the chat history stays in the page and the last 6 turns are sent; name, years and hours are fixed once the profile exists (no PATCH route); a goal skip the agent asks about gets a "Yes, skip X" button that sends the next message with `confirmedSkips`.
+- **Why:** with (a) the JSON API stays the one interface for the page, the tests and the agent's tools, and the cost is one dev dependency (esbuild) and one Fastify plugin. Shared schemas mean the page and the server cannot drift apart without a failed parse. (b) adds a second toolchain and many packages for one screen. (c) needs templates next to the JSON routes, so each feature would answer twice. Trade-off: no framework, so the page redraws by hand (a form is drawn once and then changed in place, so typed text is not lost); the bundle carries all of Zod (about 760 kB unminified); and `app.ts` has no automated DOM tests.
+- **Agent's role:** I set (a) in the step text (one TypeScript page, esbuild, Pico from a CDN) and asked for the three options; the agent proposed the smaller choices and I took its recommendations. The agent built the page and its tests; breaking the rules they cover (41 changes) made them fail once three tests were tightened. It also drove the page once in headless Chrome with AI off: create a profile, reload, find skills for a project, save. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:**
 - **Looking back:**
 

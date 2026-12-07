@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Skillpath</title>
+	<!-- No icon file: this stops the browser asking for /favicon.ico. -->
+	<link rel="icon" href="data:,">
+	<!-- Classless Pico.css (D32), pinned, and checked by its hash. -->
+	<link rel="stylesheet"
+		href="https://cdn.jsdelivr.net/npm/@picocss/pico@2.1.1/css/pico.classless.min.css"
+		integrity="sha384-NZhm4G1I7BpEGdjDKnzEfy3d78xvy7ECKUwwnKTYi036z42IyF056PbHfpQLIYgL"
+		crossorigin="anonymous">
+	<style>
+		#ai-badge {
+			display: inline-block;
+			padding: 0.25rem 0.75rem;
+			border-radius: 1rem;
+			font-size: 0.875rem;
+			background: #e7eaf0;
+			color: #373c44;
+		}
+		#ai-badge[data-ai="on"] { background: #d1f2d9; color: #0f5323; }
+		#ai-badge[data-ai="off"] { background: #fdf0c4; color: #5c4400; }
+	</style>
+	<!-- Built from src/web/app.ts by `pnpm build:web`. -->
+	<script type="module" src="/app.js"></script>
+</head>
+<body>
+	<header>
+		<h1>Skillpath</h1>
+		<p>A learning path from the skills you have to the goal you want.</p>
+		<p id="ai-badge" role="status">Checking AI…</p>
+	</header>
+	<main>
+		<section aria-labelledby="profile-title">
+			<h2 id="profile-title">Profile</h2>
+			<div id="profile-body"><p aria-busy="true">Loading…</p></div>
+		</section>
+	</main>
+	<noscript>This page needs JavaScript.</noscript>
+</body>
+</html>

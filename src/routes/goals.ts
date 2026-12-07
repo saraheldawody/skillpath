@@ -1,8 +1,7 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { aiMetaSchema } from "../domain/ai-meta.js";
+import { goalUnderstandingSchema } from "../api/schemas.js";
 import type { Dataset } from "../domain/data.js";
-import { goalSkillSuggestionSchema } from "../domain/goal-skills.js";
 import { buildGraph } from "../domain/graph.js";
 import type { LlmClient } from "../llm/client.js";
 import { understandGoal } from "../llm/understand-goal.js";
@@ -13,19 +12,6 @@ const understandBody = z.strictObject({
 	// Same limit as a project goal's description.
 	text: z.string().trim().min(1).max(2000),
 });
-
-/** Suggestions with meta (D23); a fallback also offers the roles to pick from. */
-const understandResponse = z.union([
-	z.strictObject({
-		skills: z.array(goalSkillSuggestionSchema),
-		meta: aiMetaSchema.options[0],
-	}),
-	z.strictObject({
-		skills: z.array(goalSkillSuggestionSchema),
-		roles: z.array(z.strictObject({ id: z.string(), name: z.string() })),
-		meta: aiMetaSchema.options[1],
-	}),
-]);
 
 export const goalRoutes: FastifyPluginAsyncZod<GoalRoutesOptions> = async (
 	app,
@@ -48,7 +34,7 @@ export const goalRoutes: FastifyPluginAsyncZod<GoalRoutesOptions> = async (
 		{
 			schema: {
 				body: understandBody,
-				response: { 200: understandResponse },
+				response: { 200: goalUnderstandingSchema },
 			},
 		},
 		async (request) => understandGoal(request.body.text, deps),

@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import { createApi, type FetchLike } from "../../src/web/api.js";
+
+type Sent = { url: string; init: Parameters<FetchLike>[1] };
+
+/** A fetch that answers with this status and body, and keeps what was sent. */
+function fakeFetch(status: number, body: unknown) {
+	const sent: Sent[] = [];
+	const fetchFn: FetchLike = async (url, init) => {
+		sent.push({ url, init });
+		return {
+			status,
+			ok: status >= 200 && status < 300,
+			json: async () => body,
+		};
+	};
+	return { api: createApi(fetchFn), sent };
+}
+
+const profile = {
+	id: "0b6a3f1e-8c1d-4a52-9f3e-2b7c9d4e5f60",
+	name: "Sam",
+	yearsOfExperience: 2,
+	weeklyHours: 10,
+	skills: [],
+	goal: { kind: "role", roleId: "devops-engineer" },
+	gapChoices: [],
+};
+
+describe("createApi (D32)", () => {
+	it("gives the AI status from GET /status", async () => {
+		const { api, sent } = fakeFetch(200, { ai: "on" });
+
+		expect(await api.status()).toEqual({ ok: true, value: "on" });
+		expect(sent).toEqual([{ url: "/status", init: { method: "GET" } }]);
+	});
+
+	it("sends a body as JSON", async () => {
+		const { api, sent } = fakeFetch(201, profile);
+		const { id: _, gapChoices: __, ...newProfile } = profile;
+
+		const result = await api.createProfile({
+			...newProfile,
+			goal: { kind: "role", roleId: "devops-engineer" },
+		});
+
+		expect(result).toEqual({ ok: true, value: profile });
+		expect(sent[0]).toEqual({
+			url: "/profiles",
+			init: {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					...newProfile,
+					goal: { kind: "role", roleId: "devops-engineer" },
+				}),
+			},
+		});
+	});
+
+	it("puts the profile id in the path, encoded", async () => {
+		const { api, sent } = fakeFetch(200, profile);
+
+		await api.saveSkills("a/b", []);
+		await api.saveGoal(profile.id, { kind: "stack", skillIds: [13] });
+
+		expect(sent.map((s) => `${s.init.method} ${s.url}`)).toEqual([
+			"PUT /profiles/a%2Fb/skills",
+			`PUT /profiles/${profile.id}/goal`,
+		]);
+	});
+
+	it("gives the server's message for an error answer", async () => {
+		const { api } = fakeFetch(404, {
+			statusCode: 404,
+			error: "Not Found",
+			message: `profile ${profile.id} does not exist`,
+		});
+
+		expect(await api.getProfile(profile.id)).toEqual({
+			ok: false,
+			status: 404,
+			message: `profile ${profile.id} does not exist`,
+		});
+	});
+
+	it("says the status when an error answer has no message", async () => {
+		const { api } = fakeFetch(502, "Bad Gateway");
+
+		expect(await api.catalog()).toEqual({
+			ok: false,
+			status: 502,
+			message: "the server answered with status 502",
+		});
+	});
+
+	it("refuses an answer that does not fit the schema", async () => {
+		const { api } = fakeFetch(200, { ai: "maybe" });
+
+		expect(await api.status()).toEqual({
+			ok: false,
+			status: 200,
+			message: "the server's answer was not what the page expected",
+		});
+	});
+
+	it("gives status 0 when the server cannot be reached", async () => {
+		const api = createApi(async () => {
+			throw new TypeError("Failed to fetch");
+		});
+
+		expect(await api.catalog()).toEqual({
+			ok: false,
+			status: 0,
+			message: "the server could not be reached",
+		});
+	});
+
+	it("handles an answer that is not JSON", async () => {
+		const api = createApi(async () => ({
+			status: 500,
+			ok: false,
+			json: async () => {
+				throw new SyntaxError("Unexpected token");
+			},
+		}));
+
+		expect(await api.understandGoal("a blog")).toMatchObject({
+			ok: false,
+			status: 500,
+		});
+	});
+});

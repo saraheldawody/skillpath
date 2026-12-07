@@ -103,11 +103,13 @@ describe("server LLM settings (D12)", () => {
 	it("starts in AI off mode without an API key, and says so once", async () => {
 		const server = start({ PORT: "0", DB_FILE: join(dir, "x.db") });
 
-		await listening(server);
+		const url = await listening(server);
 
 		expect(count(server.output(), "AI off: ANTHROPIC_API_KEY is not set")).toBe(
 			1,
 		);
+		// The page's badge starts from this (D32).
+		expect(await (await fetch(`${url}/status`)).json()).toEqual({ ai: "off" });
 	}, 20_000);
 
 	it("starts in AI on mode with a key, and never prints the key", async () => {
@@ -117,9 +119,10 @@ describe("server LLM settings (D12)", () => {
 			ANTHROPIC_API_KEY: fakeKey,
 		});
 
-		await listening(server);
+		const url = await listening(server);
 
 		expect(count(server.output(), '"msg":"AI on"')).toBe(1);
+		expect(await (await fetch(`${url}/status`)).json()).toEqual({ ai: "on" });
 		expect(server.output()).toContain('"model":"claude-opus-5-5"');
 		expect(server.output()).not.toContain(fakeKey);
 	}, 20_000);
@@ -155,6 +158,8 @@ describe("server with LLM_FAULT (step 3.9)", () => {
 			LLM_FAULT: "malformed",
 		});
 		const url = await listening(server);
+		// Every call fails, so the badge starts at off (D32).
+		expect(await (await fetch(`${url}/status`)).json()).toEqual({ ai: "off" });
 
 		const res = await fetch(`${url}/goals/understand`, {
 			method: "POST",

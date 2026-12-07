@@ -1,0 +1,74 @@
+import { readFileSync } from "node:fs";
+import { build } from "esbuild";
+import { afterAll, describe, expect, it } from "vitest";
+import { buildApp } from "../../src/app.js";
+import { openDatabase } from "../../src/db/client.js";
+import { createFakeClient } from "../../src/llm/fake-client.js";
+import { loadDataset } from "../../src/load-data.js";
+import { profileFormView } from "../../src/web/profile-view.js";
+
+const app = buildApp({
+	db: openDatabase(":memory:"),
+	dataset: loadDataset(),
+	llm: createFakeClient({ error: { kind: "disabled" } }),
+});
+
+afterAll(() => app.close());
+
+const page = async () => (await app.inject({ method: "GET", url: "/" })).body;
+
+describe("the page (D32)", () => {
+	it("is served at /", async () => {
+		const res = await app.inject({ method: "GET", url: "/" });
+
+		expect(res.statusCode).toBe(200);
+		expect(res.headers["content-type"]).toMatch(/^text\/html/);
+		expect(res.body).toContain('<script type="module" src="/app.js"></script>');
+	});
+
+	it("loads classless Pico from the CDN, pinned and checked by its hash", async () => {
+		expect(await page()).toMatch(
+			/href="https:\/\/cdn\.jsdelivr\.net\/npm\/@picocss\/pico@2\.1\.1\/css\/pico\.classless\.min\.css"\s+integrity="sha384-[A-Za-z0-9+/]{64}"\s+crossorigin="anonymous"/,
+		);
+	});
+
+	it("has every element app.ts looks for by id", async () => {
+		const appCode = readFileSync("src/web/app.ts", "utf8");
+		const ids = [...appCode.matchAll(/find\("#([\w-]+)"/g)].map((m) => m[1]);
+		const catalog = { skills: [], roles: [] };
+		const everything =
+			(await page()) + profileFormView(catalog, undefined).text;
+
+		expect(ids.length).toBeGreaterThan(3);
+		for (const id of ids) expect(everything).toContain(`id="${id}"`);
+	});
+});
+
+describe("the page's bundle (D32)", () => {
+	it("builds from src/web/app.ts for the browser, with no server code in it", async () => {
+		const result = await build({
+			entryPoints: ["src/web/app.ts"],
+			bundle: true,
+			write: false,
+			format: "esm",
+			target: "es2022",
+			platform: "browser",
+			metafile: true,
+			logLevel: "silent",
+		});
+		const inputs = Object.keys(result.metafile.inputs);
+		const ours = inputs.filter((file) => !file.startsWith("node_modules/"));
+		const packages = inputs.filter((file) => file.startsWith("node_modules/"));
+
+		expect(result.errors).toEqual([]);
+		expect(ours).toContain("src/web/app.ts");
+		// Pure code only: the page, the API's schemas and the domain rules.
+		for (const file of ours) {
+			expect(file).toMatch(/^src\/(web|api|domain)\//);
+		}
+		// Zod is the only package; no database, Fastify or AI SDK.
+		for (const file of packages) {
+			expect(file).toMatch(/^node_modules\/\.pnpm\/zod@/);
+		}
+	});
+});

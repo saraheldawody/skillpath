@@ -5,5 +5,7 @@
 		"rootDir": "src",
 		"outDir": "dist"
 	},
-	"include": ["src"]
+	"include": ["src"],
+	// esbuild bundles the page; see build:web.
+	"exclude": ["src/web"]
 }

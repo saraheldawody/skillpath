@@ -8,6 +8,8 @@
 		// Environment Settings
 		// See also https://aka.ms/tsconfig/module
 		"types": ["node"],
+		// No DOM: browser types are only for the page, in tsconfig.web.json.
+		"lib": ["ES2023"],
 		"target": "ES2023",
 		"module": "NodeNext",
 		"moduleResolution": "NodeNext",
@@ -45,5 +47,7 @@
 		"moduleDetection": "force",
 		"skipLibCheck": true
 	},
-	"include": ["src", "tests"]
+	"include": ["src", "tests"],
+	// The page's browser code, checked by tsconfig.web.json.
+	"exclude": ["src/web/app.ts"]
 }

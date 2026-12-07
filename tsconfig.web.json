@@ -1,0 +1,11 @@
+{
+	// The page (D32): browser types and no Node ones. esbuild bundles it;
+	// this config only type-checks it.
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"lib": ["ES2023", "DOM", "DOM.Iterable"],
+		"types": []
+	},
+	"include": ["src/web"],
+	"exclude": []
+}

@@ -4,3 +4,7 @@ dist
 *.db
 .DS_Store
 local
+
+# Bundled from src/web/app.ts by pnpm build:web
+public/app.js
+public/app.js.map

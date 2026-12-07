@@ -1,0 +1,156 @@
+import type { AiStatus, Catalog } from "../api/schemas.js";
+import type { AiMeta } from "../domain/ai-meta.js";
+import {
+	type Goal,
+	goalSchema,
+	type NewProfile,
+	newProfileSchema,
+	type ProfileSkill,
+	profileSkillsSchema,
+} from "../domain/profile.js";
+
+// The page's logic without the browser (D32): what the badge says, and how
+// the profile form becomes a profile. The server checks everything again.
+
+/**
+ * The badge after an answer: a fallback turns it to off, an AI answer to on,
+ * and an answer that did not use AI leaves it as it was.
+ */
+export function nextAiStatus(
+	current: AiStatus,
+	meta: AiMeta | undefined,
+): AiStatus {
+	if (meta === undefined) return current;
+	return meta.source === "ai" ? "on" : "off";
+}
+
+/** What a form gives: FormData, or a stand-in in tests. */
+export type Fields = {
+	get(name: string): unknown;
+	getAll(name: string): unknown[];
+};
+
+const text = (value: unknown): string =>
+	typeof value === "string" ? value.trim() : "";
+
+/** The value of a whole-number field, or NaN for an empty or broken one, which the schema refuses. */
+const whole = (value: unknown): number =>
+	text(value) === "" ? Number.NaN : Number(text(value));
+
+export type FormResult<T> =
+	| { readonly ok: true; readonly value: T }
+	| { readonly ok: false; readonly message: string };
+
+/** Field names as the form shows them. */
+const fieldNames: Readonly<Record<string, string>> = {
+	yearsOfExperience: "years of experience",
+	weeklyHours: "hours a week",
+	roleId: "role",
+	description: "project",
+};
+
+/**
+ * The first problem the schema found, in words for the form. A list index
+ * becomes the row's name when there is one, else its number from 1.
+ */
+function firstIssue(
+	issues: readonly { path: PropertyKey[]; message: string }[],
+	rowNames: readonly string[] = [],
+): string {
+	const issue = issues[0];
+	if (issue === undefined) return "something in the form is not valid";
+	const where = issue.path
+		.map((key) =>
+			typeof key === "number"
+				? (rowNames[key] ?? `row ${key + 1}`)
+				: (fieldNames[String(key)] ?? String(key)),
+		)
+		.join(" ");
+	return where === "" ? issue.message : `${where}: ${issue.message}`;
+}
+
+/**
+ * The skill rows: a name the graph knows becomes that skill (case ignored),
+ * any other name stays as the user wrote it. Empty rows are left out.
+ */
+export function skillsFromFields(
+	fields: Fields,
+	catalog: Pick<Catalog, "skills">,
+): FormResult<ProfileSkill[]> {
+	const byName = new Map(
+		catalog.skills.map((s) => [s.name.toLowerCase(), s.id]),
+	);
+	const levels = fields.getAll("skill-level");
+	const rows = fields
+		.getAll("skill-name")
+		.map((value, i) => ({ name: text(value), level: whole(levels[i]) }))
+		.filter((row) => row.name !== "");
+	const skills = rows.map(({ name, level }) => {
+		const skillId = byName.get(name.toLowerCase());
+		return skillId === undefined
+			? { customName: name, level }
+			: { skillId, level };
+	});
+	const parsed = profileSkillsSchema.safeParse(skills);
+	if (parsed.success) return { ok: true, value: parsed.data };
+	const names = rows.map((row) => row.name);
+	return {
+		ok: false,
+		message: `skills: ${firstIssue(parsed.error.issues, names)}`,
+	};
+}
+
+/**
+ * The goal part of the form: a role, a stack of skills, or a project with
+ * the suggested skills the user ticked (D19), each at the level shown.
+ */
+export function goalFromFields(fields: Fields): FormResult<Goal> {
+	const kind = text(fields.get("goal-kind"));
+	let goal: unknown = { kind };
+	if (kind === "role") {
+		goal = { kind, roleId: text(fields.get("role")) };
+	} else if (kind === "stack") {
+		const skillIds = fields.getAll("stack").map(whole);
+		if (skillIds.length === 0) {
+			return { ok: false, message: "goal: pick at least one skill" };
+		}
+		goal = { kind, skillIds };
+	} else if (kind === "project") {
+		const skills = fields.getAll("pick").map((id) => ({
+			skillId: whole(id),
+			level: whole(fields.get(`pick-level-${text(id)}`)),
+		}));
+		if (skills.length === 0) {
+			return {
+				ok: false,
+				message: "goal: find the skills for your project and tick at least one",
+			};
+		}
+		goal = { kind, description: text(fields.get("project")), skills };
+	}
+	const parsed = goalSchema.safeParse(goal);
+	return parsed.success
+		? { ok: true, value: parsed.data }
+		: { ok: false, message: `goal: ${firstIssue(parsed.error.issues)}` };
+}
+
+/** A new profile from the whole form. */
+export function newProfileFromFields(
+	fields: Fields,
+	catalog: Pick<Catalog, "skills">,
+): FormResult<NewProfile> {
+	const skills = skillsFromFields(fields, catalog);
+	if (!skills.ok) return skills;
+	const goal = goalFromFields(fields);
+	if (!goal.ok) return goal;
+	const parsed = newProfileSchema.safeParse({
+		name: text(fields.get("name")),
+		yearsOfExperience: whole(fields.get("years")),
+		weeklyHours: whole(fields.get("hours")),
+		skills: skills.value,
+		goal: goal.value,
+	});
+	return parsed.success
+		? { ok: true, value: parsed.data }
+		: { ok: false, message: firstIssue(parsed.error.issues) };
+}

@@ -1,6 +1,6 @@
 import { pino } from "pino";
 import { buildApp } from "./app.js";
-import { type Config, loadConfig, logLlmConfig } from "./config.js";
+import { aiStatus, type Config, loadConfig, logLlmConfig } from "./config.js";
 import { type Db, openDatabase } from "./db/client.js";
 import type { Dataset } from "./domain/data.js";
 import { createLlmClient } from "./llm/create-client.js";
@@ -27,7 +27,10 @@ try {
 // whole app, so every feature shares its circuit breaker (D17).
 const log = pino();
 const llm = createResilientClient(createLlmClient(config.llm), { log });
-const app = buildApp({ db, dataset, llm }, { loggerInstance: log });
+const app = buildApp(
+	{ db, dataset, llm, aiStatus: aiStatus(config.llm) },
+	{ loggerInstance: log },
+);
 logLlmConfig(app.log, config.llm);
 app.log.info(
 	{
