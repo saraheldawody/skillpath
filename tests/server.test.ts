@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // These tests start the real entry point in a child process, so they cover
 // what app.inject() cannot: reading PORT and DB_FILE, opening the file, listen().
@@ -140,5 +140,39 @@ describe("server LLM settings (D12)", () => {
 		);
 		expect(server.output()).not.toContain(fakeKey);
 		expect(existsSync(join(dir, "x.db"))).toBe(false);
+	}, 20_000);
+});
+
+describe("server with LLM_FAULT (step 3.9)", () => {
+	// The stack the server builds: a key plus LLM_FAULT picks the fault client
+	// (D15), wrapped in the resilient client (D17), behind real HTTP. malformed
+	// is the fault that fails without waiting between retries.
+	it("answers an AI route with a fallback, after one repair try, with LLM_FAULT=malformed", async () => {
+		const server = start({
+			PORT: "0",
+			DB_FILE: join(dir, "x.db"),
+			ANTHROPIC_API_KEY: fakeKey,
+			LLM_FAULT: "malformed",
+		});
+		const url = await listening(server);
+
+		const res = await fetch(`${url}/goals/understand`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ text: "A RAG chatbot in Python" }),
+		});
+
+		expect(res.status).toBe(200);
+		expect(await res.json()).toMatchObject({
+			skills: [{ skillName: "RAG" }, { skillName: "Python" }],
+			meta: { source: "fallback" },
+		});
+		// The log line can reach this process just after the answer does.
+		await vi.waitFor(() =>
+			expect(server.output()).toMatch(
+				/"feature":"goal-skills","ms":\d+,"attempts":2,"result":"invalid-output"/,
+			),
+		);
+		expect(server.output()).not.toContain(fakeKey);
 	}, 20_000);
 });

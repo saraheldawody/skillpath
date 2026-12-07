@@ -289,7 +289,7 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (a) for all three. `source`, `message` and `tips` are gone; the goal fallback keeps `roles`, which are data. An AI answer has no note, and a fallback always has one, saying why the AI was not used and what to do. Code and the database check both rules.
 - **Why:** the badge has one place and two values. No screen used the old shapes yet, so moving them cost nothing, while keeping both copies would let them disagree. "none" would be a third badge state that says nothing, and calling it a fallback would claim the AI failed. Trade-off: the badge cannot say how many AI suggestions the checks dropped; that can come later.
 - **Agent's role:** the agent listed the options and recommended (a) for all three; I chose the recommendations. TODO(Sarah): add how you steered the agent here, if you did.
-- **Commits:**
+- **Commits:** `3be96cd`
 - **Looking back:**
 
 ### D24. A saved path keeps how its AI tips were made
@@ -301,7 +301,7 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (a). Old paths and paths built without asking the AI have no `meta`. A database check allows no source and no note, `ai` without a note, or `fallback` with a note.
 - **Why:** how a path was made belongs to the path, so the badge should not depend on which call loaded it. Trade-off: one more migration.
 - **Agent's role:** the agent listed both options and recommended (a); I chose it. drizzle-kit's migration rebuilt `paths` to add the check. The agent ran it on a database with data and found that it deletes every path step: migrations run in a transaction, where turning foreign keys off does nothing, so dropping `paths` cascades to its steps. It wrote the migration by hand with `ADD COLUMN` and added a test that upgrades a database with data from migration 0002. TODO(Sarah): add how you steered the agent here, if you did.
-- **Commits:**
+- **Commits:** `3be96cd`
 - **Looking back:**
 
 ## Anything else
