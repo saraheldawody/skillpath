@@ -373,6 +373,18 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (b), (a), (a), (a). A run makes at most 5 model calls, the last with tools off; each call gets LLM_TIMEOUT_MS and the run twice that. Runs pass the circuit breaker but are never retried or repaired. The SDK does not check tool input, so a bad call gets our refusal instead of failing the run. The reply is parsed with Zod: tidied, not empty, at most 2000 characters.
 - **Why:** behind our client, every LLM fault, AI off and the circuit cover the agent like the other AI features, and tests script the model with the fake client. A retry or an undo would repeat or reverse tool calls that already happened, and most failures come before the first one. A claims field catches only the claims the model lists; the code-built list is always true. Trade-off: generateText is in `ai-sdk-client.ts`, not `negotiator.ts`; a goal change in a run builds the order again (D26), so the prompt says to change the goal first.
 - **Agent's role:** the agent read the installed SDK's docs (v7 renamed `stepCountIs` to `isStepCount`), listed the options and recommended (b), (a), (a), (a); I chose them. The docs say generateText throws on tool input that breaks the schema, so the agent left that check to our tools. A test showed a tool call on the last step failed as provider-down; the agent made it an invalid-output. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:** `f334c37`
+- **Looking back:**
+
+### D31. Agent design: an agent with checked tools, not an AI that writes the path
+
+- **When:** day 4
+- **Area:** agent design
+- **Context:** the path negotiator (capability 5) lets the user argue about their path in their own words, and the path must change when the user has a point.
+- **Options considered:** (a) an agent that changes the path only through tools, each checked by the code the buttons use; (b) the AI writes the whole new path as text, which code reads and saves.
+- **Choice:** (a): seven tools with Zod inputs (D29), rules shared with the buttons (D28), at most 5 steps behind our LLM client (D30). Tests run the real agent with the AI SDK's mock model (`ai/test`): a move that breaks the order leaves the path as it was and the reply gives the reason; a skip changes it.
+- **Why:** the same line as D21: the AI suggests, code decides. With (a) the AI can only ask for changes the rules allow, one at a time, and each refusal has a reason to explain. With (b) one answer could drop done work, put a skill before its prerequisite or invent a skill, and code would have to compare the whole text with the old path. Trade-off: an answer takes several model calls, and the agent cannot make a change no tool offers.
+- **Agent's role:** I set (a) in the step texts (checked tools, refusals as `{ ok: false, reason }`). The agent built it (D28-D30) and wrote the mock-model tests; breaking the rules they cover (7 changes) made them fail. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:**
 - **Looking back:**
 
