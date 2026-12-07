@@ -174,17 +174,21 @@ function basisOf(
 }
 
 /** A step after the checked changes: its hours, status and tip. */
-export type TippedStep<S extends PathStep = PathStep> = S & {
+export type TippedStep<S extends PathStep = PathStep> = Omit<S, "status"> & {
 	readonly status: StepStatus;
 	readonly tip: StepTip | null;
 };
 
+/** A step before tips: a replan can carry it over as done (D26). */
+type StepBeforeTips = PathStep & { readonly status?: "todo" | "done" };
+
 /**
  * Applies the checked changes: a shortened step gets its new hours and keeps
  * the planned ones in its tip; a skipped step gets status "skipped" and
- * leaves the total. The order of the steps does not change.
+ * leaves the total. A done step stays done, with no tip. The order of the
+ * steps does not change.
  */
-export function applyPathTips<S extends PathStep>(
+export function applyPathTips<S extends StepBeforeTips>(
 	steps: readonly S[],
 	changes: ReadonlyMap<number, StepChange>,
 	weeklyHours: number,
@@ -203,10 +207,11 @@ export function applyPathTips<S extends PathStep>(
 	};
 }
 
-function applyChange<S extends PathStep>(
+function applyChange<S extends StepBeforeTips>(
 	step: S,
 	change: StepChange | undefined,
 ): TippedStep<S> {
+	if (step.status === "done") return { ...step, status: "done", tip: null };
 	if (change === undefined) return { ...step, status: "todo", tip: null };
 	if (change.action === "skip") {
 		return {

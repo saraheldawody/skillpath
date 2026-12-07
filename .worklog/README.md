@@ -313,6 +313,30 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (a) for all four, with no undo back to todo yet. Hours left are the todo hours; weeks left use the weekly hours saved with the path, rounded up; percent is rounded down, so 100% means nothing is left.
 - **Why:** the user knows what they learned, and the next step still follows the order: with Kubernetes done first, DevOps and Docker stay next until they are done or skipped. (c) would tie the progress functions to the graph instead of the path alone. Hours weigh a 45-hour step above a 16-hour one, and leaving skipped steps out keeps a path the AI trimmed at 0% before any work. The position is in every step already and is what the screen shows. Trade-off: a step can be marked done while its prerequisites are still todo.
 - **Agent's role:** the agent pointed out that "first todo" already meets the prerequisite rule, listed the options and recommended (a) for all four; I chose the recommendations. A test walks a whole role path and checks that no step is next before every prerequisite skill in the path is done or skipped. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:** `8a6e5a4`
+- **Looking back:**
+
+### D26. Path changes keep progress: rebuild, match by skill, save a new version
+
+- **When:** day 4
+- **Area:** algorithm
+- **Context:** the brief asks what happens when the path changes. After a goal or skills change the path must follow, but the user may have done steps of the old one (D25). D10 kept old paths, but each rebuilt path started at todo.
+- **Options considered:** (a) build the path again from the new goal and skills, match old and new steps by skill id, keep the work done, save it as a new version and return a diff; (b) edit the saved path in place, adding and removing steps; (c) start over with a fresh path. Open within (a): who calls replan (the screen, or the profile routes themselves); a done step whose new target is higher (start where the work ended, stay done, or start again); skipped steps (back to todo, or stay skipped); AI tips (ask again for the steps still to do, or none).
+- **Choice:** (a), through `POST /profiles/:id/path/replan`, which the screen calls after a goal or skills change. A done step stays done if it reached the new target; if the target went up, it starts at the level reached with only the hours left. Skipped steps come back as todo, and the new path's AI tips, asked only for steps still to do, decide again. The diff lists added, removed (with their old status), kept and kept done, each skill in one list. `POST /profiles/:id/path` still starts over.
+- **Why:** a replanned path comes from the same build as any path (D9, D11), so it always follows the order and prerequisite rules; (b) would need its own ordering and could leave a step before its prerequisite, and (c) throws work away. Starting where the done work ended neither claims a level not reached nor loses work. Skips depend on the goal: a prerequisite skipped for one goal can be a goal step for another, which the AI may never skip (D21). Trade-off: steps skipped by hand must be skipped again, and the screen must call replan after a change.
+- **Agent's role:** I set (a): rebuild, match by skill id, version and diff. The agent listed the open points with options and recommended the ones above; I chose them. It checked the real overlap of the two roles, so the Backend TS to DevOps test shows both a done step that stays done (Git) and one that continues from the level reached (Docker). TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:**
+- **Looking back:**
+
+### D27. Paths get a stored version number
+
+- **When:** day 4
+- **Area:** data
+- **Context:** each rebuild or replan saves a new path and keeps the old one (D10), and the version number should go up each time.
+- **Options considered:** (a) a `version` column on `paths`, unique per profile, with the migration numbering existing paths in the order they were made; (b) work the number out when reading, from the order paths were saved.
+- **Choice:** (a). Saving gives the next number in the same transaction, `GET /profiles/:id/path` returns the highest version, and a check keeps versions at 1 or more. The schema gives the column no default, so every insert must set it.
+- **Why:** the number belongs to the saved path, and the database guards it: two paths of one profile can never share a version. (b) needs no migration, but nothing guards the number and every read works it out again. Trade-off: one more migration.
+- **Agent's role:** the agent listed both options and recommended (a); I chose it. drizzle-kit again rebuilt `paths` for the migration, which would delete every path step (as found for D24). The agent wrote it by hand with ADD COLUMN, numbering the existing paths in an UPDATE, and extended the upgrade test to check the numbers. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:**
 - **Looking back:**
 

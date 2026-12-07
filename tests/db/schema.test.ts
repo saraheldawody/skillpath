@@ -37,6 +37,7 @@ function insertPath(profileId: string): string {
 		.insert(paths)
 		.values({
 			profileId,
+			version: 1,
 			goal: { kind: "role", roleId: "backend-ts" },
 			weeklyHours: 10,
 			totalHours: 16,
@@ -257,6 +258,7 @@ describe("database schema", () => {
 		const profileId = insertProfile();
 		const path = {
 			profileId,
+			version: 1,
 			goal: { kind: "role", roleId: "backend-ts" } as const,
 			totalHours: 16,
 		};
@@ -282,6 +284,7 @@ describe("database schema", () => {
 					.insert(paths)
 					.values({
 						profileId,
+						version: 1,
 						goal: { kind: "role", roleId: "backend-ts" },
 						weeklyHours: 10,
 						totalHours: -1,
@@ -289,6 +292,44 @@ describe("database schema", () => {
 					.run(),
 			),
 		).toBe("CHECK constraint failed: paths_total_hours_not_negative");
+	});
+
+	describe("path versions (D27)", () => {
+		const pathRow = (profileId: string, version: number) => ({
+			profileId,
+			version,
+			goal: { kind: "role", roleId: "backend-ts" } as const,
+			weeklyHours: 10,
+			totalHours: 16,
+		});
+
+		it("allows versions 1 and 2 for one profile, and version 1 for each profile", () => {
+			const sam = insertProfile();
+			const kim = insertProfile();
+
+			db.insert(paths)
+				.values([pathRow(sam, 1), pathRow(sam, 2), pathRow(kim, 1)])
+				.run();
+
+			expect(db.select().from(paths).all()).toHaveLength(3);
+		});
+
+		it("rejects the same version twice for one profile", () => {
+			const profileId = insertProfile();
+			db.insert(paths).values(pathRow(profileId, 1)).run();
+
+			expect(
+				failure(() => db.insert(paths).values(pathRow(profileId, 1)).run()),
+			).toBe("UNIQUE constraint failed: paths.profile_id, paths.version");
+		});
+
+		it("rejects version 0", () => {
+			expect(
+				failure(() =>
+					db.insert(paths).values(pathRow(insertProfile(), 0)).run(),
+				),
+			).toBe("CHECK constraint failed: paths_version_positive");
+		});
 	});
 
 	describe("path meta (D24)", () => {

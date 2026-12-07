@@ -265,6 +265,23 @@ describe("applyPathTips", () => {
 		expect(tipped).toMatchObject({ totalHours: 95, weeks: 10 });
 	});
 
+	it("leaves a done step done, with no tip, even with a change for it (D26)", () => {
+		const carried = steps.map((s) =>
+			s.skillId === 13 ? { ...s, status: "done" as const } : s,
+		);
+
+		const tipped = applyPathTips(carried, changes, 10);
+
+		expect(tipped.steps[1]).toMatchObject({
+			skillId: 13,
+			hours: 24,
+			status: "done",
+			tip: null,
+		});
+		// Its 24 done hours still count in the total: 24 + 20 + 24 + 1.
+		expect(tipped.totalHours).toBe(69);
+	});
+
 	it("keeps the step's other fields, such as its name", () => {
 		const named = [
 			{

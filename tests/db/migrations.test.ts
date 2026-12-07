@@ -47,23 +47,34 @@ describe("migrations", () => {
 	// SQLite cannot add a check to a table, so drizzle-kit rebuilds it, and
 	// dropping `paths` inside the migration's transaction cascades to its steps
 	// (PRAGMA foreign_keys=OFF does nothing there). See 0004_path_ai_meta.sql.
-	it("keep every path and step when a database with data is upgraded from 0002", () => {
+	it("keep every path and step, and number the paths, when a database with data is upgraded from 0002", () => {
 		const sqlite = new Database(":memory:");
 		sqlite.pragma("foreign_keys = ON");
 		const db = drizzle(sqlite);
 		migrate(db, { migrationsFolder: migrationsUpTo("0002_path_status") });
 		sqlite.exec(`
 			INSERT INTO profiles (id, name, years_experience, weekly_hours, goal)
-				VALUES ('p1', 'Sam', 1, 10, '{"kind":"role","roleId":"backend-ts"}');
+				VALUES ('p1', 'Sam', 1, 10, '{"kind":"role","roleId":"backend-ts"}'),
+					('p2', 'Kim', 1, 10, '{"kind":"role","roleId":"devops"}');
 			INSERT INTO paths (id, profile_id, goal, weekly_hours, total_hours)
-				VALUES ('a1', 'p1', '{"kind":"role","roleId":"backend-ts"}', 10, 40);
+				VALUES ('a1', 'p1', '{"kind":"role","roleId":"backend-ts"}', 10, 40),
+					('b1', 'p2', '{"kind":"role","roleId":"devops"}', 10, 0),
+					('a2', 'p1', '{"kind":"role","roleId":"backend-ts"}', 10, 0);
 			INSERT INTO path_steps (path_id, position, skill_id, from_level, to_level, hours, reason, status)
 				VALUES ('a1', 1, 13, 0, 3, 24, 'goal', 'done'), ('a1', 2, 88, 1, 3, 16, 'prerequisite', 'todo');
 		`);
 
 		migrate(db, { migrationsFolder });
 
-		expect(count(sqlite, "paths")).toBe(1);
+		expect(count(sqlite, "paths")).toBe(3);
+		// Each profile's paths are numbered in the order they were made (D27).
+		expect(
+			sqlite.prepare("SELECT id, version FROM paths ORDER BY id").all(),
+		).toEqual([
+			{ id: "a1", version: 1 },
+			{ id: "a2", version: 2 },
+			{ id: "b1", version: 1 },
+		]);
 		expect(
 			sqlite
 				.prepare(
@@ -87,8 +98,8 @@ describe("migrations", () => {
 			},
 		]);
 		expect(
-			sqlite.prepare("SELECT ai_source, ai_note FROM paths").get(),
-		).toEqual({ ai_source: null, ai_note: null });
+			sqlite.prepare("SELECT DISTINCT ai_source, ai_note FROM paths").all(),
+		).toEqual([{ ai_source: null, ai_note: null }]);
 		sqlite.exec("DELETE FROM profiles");
 		expect(count(sqlite, "path_steps")).toBe(0);
 	});

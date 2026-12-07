@@ -28,6 +28,7 @@ function savedPathFor(goal: Goal): SavedPath {
 	if (!built.ok) throw new Error(built.error);
 	return {
 		id: "0b6a3f1e-8c1d-4a52-9f3e-2b7c9d4e5f60",
+		version: 1,
 		createdAt: "2026-12-07T10:00:00.000Z",
 		goal,
 		weeklyHours: 10,

@@ -42,6 +42,8 @@ export const stepTipSchema = z.discriminatedUnion("action", [
  */
 export const savedPathSchema = z.strictObject({
 	id: z.uuid(),
+	/** 1 for a profile's first path, then one more for each rebuild or replan (D27). */
+	version: z.number().int().positive(),
 	createdAt: z.iso.datetime(),
 	goal: goalSchema,
 	weeklyHours: field.weeklyHours,
@@ -108,6 +110,16 @@ const byName = new Intl.Collator("en").compare;
 export function hoursPerLevel(skillId: number, estimates: Estimates): number {
 	const override = estimates.overrides.find((o) => o.skillId === skillId);
 	return override?.hoursPerLevel ?? estimates.defaultHoursPerLevel;
+}
+
+/** Hours to climb from one level to another: levels x hours per level, rounded up. */
+export function stepHours(
+	skillId: number,
+	fromLevel: number,
+	toLevel: number,
+	estimates: Estimates,
+): number {
+	return Math.ceil((toLevel - fromLevel) * hoursPerLevel(skillId, estimates));
 }
 
 /** Weeks at this many hours a week, rounded up: 45 hours at 10 a week is 5 weeks. */
@@ -177,9 +189,11 @@ function toStep(item: GapItem, estimates: Estimates): DraftStep {
 		skillName: item.skillName,
 		fromLevel: item.currentLevel,
 		toLevel: item.targetLevel,
-		hours: Math.ceil(
-			(item.targetLevel - item.currentLevel) *
-				hoursPerLevel(item.skillId, estimates),
+		hours: stepHours(
+			item.skillId,
+			item.currentLevel,
+			item.targetLevel,
+			estimates,
 		),
 		reason: item.reason,
 	};

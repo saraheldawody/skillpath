@@ -53,6 +53,7 @@ describe("savePath", () => {
 
 		expect(saved).toEqual({
 			id: expect.any(String),
+			version: 1,
 			createdAt: expect.any(String),
 			goal: plan.goal,
 			weeklyHours: 10,
@@ -186,6 +187,27 @@ describe("savePath", () => {
 			totalHours: 0,
 			weeks: 0,
 		});
+	});
+
+	it("numbers each profile's paths 1, 2, 3, on their own (D27)", () => {
+		const other = createProfile(db, {
+			name: "Kim",
+			yearsOfExperience: 1,
+			weeklyHours: 10,
+			skills: [],
+			goal: { kind: "stack", skillIds: [13] },
+		}).id;
+
+		const versions = [
+			savePath(db, profileId, plan)?.version,
+			savePath(db, profileId, plan)?.version,
+			savePath(db, other, plan)?.version,
+			savePath(db, profileId, plan)?.version,
+		];
+
+		expect(versions).toEqual([1, 2, 1, 3]);
+		expect(getLatestPath(db, profileId)?.version).toBe(3);
+		expect(getLatestPath(db, other)?.version).toBe(1);
 	});
 
 	it("keeps the older paths", () => {

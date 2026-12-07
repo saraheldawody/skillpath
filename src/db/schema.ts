@@ -107,6 +107,8 @@ export const paths = sqliteTable(
 		profileId: text("profile_id")
 			.notNull()
 			.references(() => profiles.id, { onDelete: "cascade" }),
+		// 1, 2, 3... per profile (D27). No default here: every insert must give one.
+		version: integer("version").notNull(),
 		// The goal the path was made for, copied so later profile edits don't change it.
 		goal: text("goal", { mode: "json" }).$type<Goal>().notNull(),
 		// Also copied: the weeks of a saved path stay as they were planned.
@@ -123,6 +125,8 @@ export const paths = sqliteTable(
 		check("paths_weekly_hours_range", sql`${t.weeklyHours} BETWEEN 1 AND 168`),
 		check("paths_total_hours_not_negative", sql`${t.totalHours} >= 0`),
 		check("paths_goal_is_json", sql`json_valid(${t.goal})`),
+		check("paths_version_positive", sql`${t.version} >= 1`),
+		uniqueIndex("paths_profile_version_unique").on(t.profileId, t.version),
 		check(
 			"paths_ai_meta_fields",
 			// IS and coalesce matter, as in path_steps_tip_fields: a NULL check passes.

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, max } from "drizzle-orm";
 import type { AiMeta } from "../domain/ai-meta.js";
 import {
 	type Path,
@@ -52,10 +52,17 @@ export function savePath(
 			.get();
 		if (profile === undefined) return undefined;
 
+		// The next version for this profile (D27); the transaction keeps it unique.
+		const latest = tx
+			.select({ version: max(paths.version) })
+			.from(paths)
+			.where(eq(paths.profileId, profileId))
+			.get();
 		const { id } = tx
 			.insert(paths)
 			.values({
 				profileId,
+				version: (latest?.version ?? 0) + 1,
 				goal: plan.goal,
 				weeklyHours: plan.weeklyHours,
 				totalHours: plan.path.totalHours,
@@ -90,12 +97,11 @@ export function getLatestPath(
 	db: Db,
 	profileId: string,
 ): SavedPath | undefined {
-	// created_at counts seconds, so two paths can share it; rowid grows with each insert.
 	const newest = db
 		.select({ id: paths.id })
 		.from(paths)
 		.where(eq(paths.profileId, profileId))
-		.orderBy(desc(sql`rowid`))
+		.orderBy(desc(paths.version))
 		.limit(1)
 		.get();
 	return newest === undefined ? undefined : readPath(db, newest.id);
@@ -143,6 +149,7 @@ function readPath(conn: Conn, id: string): SavedPath | undefined {
 
 	return savedPathSchema.parse({
 		id: row.id,
+		version: row.version,
 		createdAt: row.createdAt.toISOString(),
 		goal: upgradeStoredGoal(row.goal),
 		weeklyHours: row.weeklyHours,
