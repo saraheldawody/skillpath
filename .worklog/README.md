@@ -361,6 +361,18 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (a) for all three. `run` parses the model's input with a strict schema and refuses bad input instead of throwing. The profile and the confirmed skips come from the request, never from the model. Build-and-save moved from the path routes to a planner both use. `getProfile` leaves out the user's name.
 - **Why:** the SDK stays behind `src/llm` (D13, D16), and tests call `run` directly. A skill id does not change when steps move, so the model cannot act on an old position. Replanning in the gap tools is what the screen does after a gap change (D26), and the agent gets the diff to explain. Trade-off: a small adapter in the agent loop, and a gap tool waits for the tips AI, which falls back to the path as built.
 - **Agent's role:** the agent listed the options and recommended (a) for all three; I chose them. Breaking each tool rule on purpose made a test fail, after one test was added: nothing checked that the reading tools refuse a profile id. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:** `79ae99c`
+- **Looking back:**
+
+### D30. Agent loop: a tool run behind our LLM client, never retried, changes listed by code
+
+- **When:** day 4
+- **Area:** agent design
+- **Context:** the path negotiator answers `POST /profiles/:id/agent` (the message and the last 6 turns) with generateText and the tools (D29): at most 5 steps, a timeout, and a fallback reply that changes nothing. The system prompt says: be honest and short, argue with reasons from the graph, agree with a good point, never claim a change no tool confirmed.
+- **Options considered:** where generateText runs: (a) in `negotiator.ts`; (b) behind our LLM client, as a second method `runAgent`. A failure after a tool changed the path: (a) keep the change and list it; (b) undo it. The honesty rule: (a) the prompt, plus a list of changes built by code from tools that returned ok: true; (b) a structured answer whose claims code checks. Where `source` goes: (a) in `meta` (D23); (b) at the top.
+- **Choice:** (b), (a), (a), (a). A run makes at most 5 model calls, the last with tools off; each call gets LLM_TIMEOUT_MS and the run twice that. Runs pass the circuit breaker but are never retried or repaired. The SDK does not check tool input, so a bad call gets our refusal instead of failing the run. The reply is parsed with Zod: tidied, not empty, at most 2000 characters.
+- **Why:** behind our client, every LLM fault, AI off and the circuit cover the agent like the other AI features, and tests script the model with the fake client. A retry or an undo would repeat or reverse tool calls that already happened, and most failures come before the first one. A claims field catches only the claims the model lists; the code-built list is always true. Trade-off: generateText is in `ai-sdk-client.ts`, not `negotiator.ts`; a goal change in a run builds the order again (D26), so the prompt says to change the goal first.
+- **Agent's role:** the agent read the installed SDK's docs (v7 renamed `stepCountIs` to `isStepCount`), listed the options and recommended (b), (a), (a), (a); I chose them. The docs say generateText throws on tool input that breaks the schema, so the agent left that check to our tools. A test showed a tool call on the last step failed as provider-down; the agent made it an invalid-output. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:**
 - **Looking back:**
 

@@ -51,6 +51,15 @@ const ask = (client: LlmClient) =>
 		prompt: "Say hi.",
 	});
 
+const askAgent = (client: LlmClient) =>
+	client.runAgent({
+		feature: "test",
+		system: "Be brief.",
+		messages: [{ role: "user", text: "Hi?" }],
+		tools: [],
+		maxSteps: 5,
+	});
+
 describe("createLlmClient", () => {
 	it("is AI off without a key, even with LLM_FAULT set (D12)", async () => {
 		const { fetch, sent } = fakeFetch('{"text":"Hi!"}');
@@ -59,10 +68,9 @@ describe("createLlmClient", () => {
 			const client = createLlmClient(loadConfig(env).llm, { fetch });
 
 			expect(client).toBe(disabledClient);
-			expect(await ask(client)).toEqual({
-				ok: false,
-				error: { kind: "disabled" },
-			});
+			for (const result of [await ask(client), await askAgent(client)]) {
+				expect(result).toEqual({ ok: false, error: { kind: "disabled" } });
+			}
 		}
 		expect(sent).toEqual([]);
 	});
@@ -74,9 +82,11 @@ describe("createLlmClient", () => {
 			LLM_FAULT: "rate-limit",
 		});
 
-		const result = await ask(createLlmClient(config.llm, { fetch }));
+		const client = createLlmClient(config.llm, { fetch });
 
-		expect(result).toEqual({ ok: false, error: { kind: "rate-limit" } });
+		for (const result of [await ask(client), await askAgent(client)]) {
+			expect(result).toEqual({ ok: false, error: { kind: "rate-limit" } });
+		}
 		expect(sent).toEqual([]);
 	});
 

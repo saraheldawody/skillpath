@@ -22,5 +22,8 @@ export function faultClient(fault: LlmFault): LlmClient {
 		async generate() {
 			return { ok: false, error };
 		},
+		async runAgent() {
+			return { ok: false, error };
+		},
 	};
 }

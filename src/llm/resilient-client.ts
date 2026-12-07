@@ -1,4 +1,10 @@
-import type { LlmClient, LlmError, LlmRequest, LlmResult } from "./client.js";
+import type {
+	AgentRequest,
+	LlmClient,
+	LlmError,
+	LlmRequest,
+	LlmResult,
+} from "./client.js";
 
 // The safety layer around any LlmClient (D17): retries, one repair, a
 // circuit breaker and one log line per call.
@@ -107,6 +113,8 @@ const circuitOpen = { ok: false, error: { kind: "circuit-open" } } as const;
  * once. After 3 outages in a row the circuit opens: for 60 s every call
  * answers circuit-open at once, then one trial call decides whether it closes.
  * Each call logs its feature, time, attempts and result, never the prompt.
+ * An agent run is never retried or repaired, because its tools may already
+ * have changed the path (D30); it does count for the circuit.
  * Use one instance for the whole app, so every feature shares the circuit.
  */
 export function createResilientClient(
@@ -147,22 +155,41 @@ export function createResilientClient(
 		}
 	}
 
+	/** One log line per call: its feature, time, attempts and result. */
+	function logCall(
+		feature: string,
+		started: number,
+		attempts: number,
+		result: LlmResult<unknown>,
+	) {
+		const call = { feature, ms: Date.now() - started, attempts };
+		if (result.ok) {
+			log.info({ ...call, result: "ok" }, "LLM call");
+		} else {
+			// Every error field is safe to log: details never hold the model's text.
+			const { kind, ...details } = result.error;
+			log.warn({ ...call, result: kind, ...details }, "LLM call failed");
+		}
+	}
+
 	return {
 		async generate<T>(req: LlmRequest<T>): Promise<LlmResult<T>> {
 			const started = Date.now();
 			const { result, attempts } = await run(req);
-			const call = {
-				feature: req.feature,
-				ms: Date.now() - started,
-				attempts,
-			};
-			if (result.ok) {
-				log.info({ ...call, result: "ok" }, "LLM call");
-			} else {
-				// Every error field is safe to log: details never hold the model's text.
-				const { kind, ...details } = result.error;
-				log.warn({ ...call, result: kind, ...details }, "LLM call failed");
+			logCall(req.feature, started, attempts, result);
+			return result;
+		},
+
+		async runAgent(req: AgentRequest): Promise<LlmResult<string>> {
+			const started = Date.now();
+			const admission = circuit.admit();
+			if (admission === undefined) {
+				logCall(req.feature, started, 0, circuitOpen);
+				return circuitOpen;
 			}
+			const result = await inner.runAgent(req);
+			circuit.record(admission, result.ok ? undefined : result.error);
+			logCall(req.feature, started, 1, result);
 			return result;
 		},
 	};

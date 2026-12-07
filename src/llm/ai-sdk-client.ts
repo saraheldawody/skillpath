@@ -2,15 +2,28 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import {
 	APICallError,
 	generateText,
+	isStepCount,
 	JSONParseError,
+	jsonSchema,
 	type LanguageModel,
 	NoObjectGeneratedError,
 	NoOutputGeneratedError,
 	Output,
+	ToolChoiceViolationError,
+	type ToolSet,
 	TypeValidationError,
+	tool,
 } from "ai";
+import { z } from "zod";
 import type { LlmConfig, Secret } from "../config.js";
-import type { LlmClient, LlmError, LlmRequest, LlmResult } from "./client.js";
+import type {
+	AgentRequest,
+	LlmClient,
+	LlmError,
+	LlmRequest,
+	LlmResult,
+	LlmTool,
+} from "./client.js";
 
 /** The Claude model named in the settings, called with the settings' key. `fetch` is for tests. */
 export function anthropicModel(
@@ -21,10 +34,32 @@ export function anthropicModel(
 	return createAnthropic({ apiKey: apiKey.reveal(), ...options })(model);
 }
 
+/** An agent run may take this many model calls' timeouts in all (D30). */
+export const agentTimeoutSteps = 2;
+
+/**
+ * Our tools as AI SDK tools. The model sees each input's JSON Schema, but the
+ * SDK does not check it: generateText would throw on bad input, and our
+ * tools answer it instead, so the model can try again (D29).
+ */
+function toSdkTools(tools: readonly LlmTool[]): ToolSet {
+	return Object.fromEntries(
+		tools.map((t) => [
+			t.name,
+			tool({
+				description: t.description,
+				inputSchema: jsonSchema(z.toJSONSchema(t.input, { io: "input" })),
+				execute: (input: unknown) => t.execute(input),
+			}),
+		]),
+	);
+}
+
 /**
  * An LlmClient on the Vercel AI SDK, using generateText with an object output
- * (D13). Each call has its own timeout. The SDK never retries: our own retry
- * layer decides that. The schema should describe an object.
+ * (D13), or with tools for an agent run (D30). Each call has its own timeout.
+ * The SDK never retries: our own retry layer decides that. The schema should
+ * describe an object.
  */
 export function createAiSdkClient(
 	model: LanguageModel,
@@ -46,6 +81,38 @@ export function createAiSdkClient(
 					abortSignal: AbortSignal.timeout(config.timeoutMs),
 				});
 				return { ok: true, value: output };
+			} catch (error) {
+				return { ok: false, error: toLlmError(error) };
+			}
+		},
+
+		/**
+		 * Up to maxSteps model calls; the last may not call a tool, so the run
+		 * ends in words. Each call gets the settings' timeout, the whole run
+		 * twice that.
+		 */
+		async runAgent({
+			system,
+			messages,
+			tools,
+			maxSteps,
+		}: AgentRequest): Promise<LlmResult<string>> {
+			try {
+				const { text } = await generateText({
+					model,
+					instructions: system,
+					messages: messages.map((m) => ({ role: m.role, content: m.text })),
+					tools: toSdkTools(tools),
+					stopWhen: isStepCount(maxSteps),
+					prepareStep: ({ stepNumber }) =>
+						stepNumber >= maxSteps - 1 ? { toolChoice: "none" } : {},
+					maxRetries: 0,
+					timeout: { stepMs: config.timeoutMs },
+					abortSignal: AbortSignal.timeout(
+						config.timeoutMs * agentTimeoutSteps,
+					),
+				});
+				return { ok: true, value: text };
 			} catch (error) {
 				return { ok: false, error: toLlmError(error) };
 			}
@@ -73,6 +140,13 @@ export function toLlmError(error: unknown): LlmError {
 	}
 	if (NoOutputGeneratedError.isInstance(error)) {
 		return { kind: "invalid-output", detail: "the model returned no answer" };
+	}
+	// An agent run's model called a tool on the last step (D30): its mistake, not an outage.
+	if (ToolChoiceViolationError.isInstance(error)) {
+		return {
+			kind: "invalid-output",
+			detail: "the model called a tool when it had to answer",
+		};
 	}
 	return { kind: "provider-down" };
 }

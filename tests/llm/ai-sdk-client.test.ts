@@ -6,7 +6,7 @@ import {
 	createAiSdkClient,
 	toLlmError,
 } from "../../src/llm/ai-sdk-client.js";
-import type { LlmClient } from "../../src/llm/client.js";
+import type { LlmClient, LlmTool } from "../../src/llm/client.js";
 
 // These tests run the real Anthropic provider of the AI SDK. Only fetch is
 // fake: it records each request and answers like the Messages API would.
@@ -255,6 +255,274 @@ describe("createAiSdkClient errors (D14): it returns them, never throws", () => 
 			ok: false,
 			error: { kind: "provider-down" },
 		});
+	});
+});
+
+describe("createAiSdkClient runAgent (D30)", () => {
+	/** A Messages API reply in which the model calls a tool. */
+	const toolUse = (name: string, input: unknown, id = "toolu_1") =>
+		json(200, {
+			id: "msg_test",
+			type: "message",
+			role: "assistant",
+			model: "claude-opus-5-5",
+			content: [{ type: "tool_use", id, name, input }],
+			stop_reason: "tool_use",
+			stop_sequence: null,
+			usage: { input_tokens: 10, output_tokens: 5 },
+		});
+
+	/** A client whose fetch answers each request with `respond`, given its body. */
+	function agentClient(
+		respond: (
+			body: Record<string, unknown>,
+			signal: AbortSignal | undefined,
+		) => Promise<Response> | Response,
+		timeoutMs = 2000,
+	) {
+		const sent: Record<string, unknown>[] = [];
+		const fakeFetch: typeof fetch = async (_, init) => {
+			const body = JSON.parse(String(init?.body));
+			sent.push(body);
+			return respond(body, init?.signal ?? undefined);
+		};
+		const model = anthropicModel("claude-opus-5-5", secret(testKey), {
+			fetch: fakeFetch,
+		});
+		return { client: createAiSdkClient(model, { timeoutMs }), sent };
+	}
+
+	/** A tool that looks a word up; it checks its own input. */
+	function lookUp() {
+		const inputs: unknown[] = [];
+		const input = z.strictObject({ word: z.string() });
+		const tool: LlmTool = {
+			name: "lookUp",
+			description: "Look a word up",
+			input,
+			execute: async (raw) => {
+				inputs.push(raw);
+				return input.safeParse(raw).success
+					? { ok: true, meaning: "hello" }
+					: { ok: false, reason: "word must be text" };
+			},
+		};
+		return { tool, inputs };
+	}
+
+	const run = (client: LlmClient, tool: LlmTool, maxSteps = 5) =>
+		client.runAgent({
+			feature: "test",
+			system: "Be brief.",
+			messages: [
+				{ role: "user", text: "Hi?" },
+				{ role: "assistant", text: "Hello." },
+				{ role: "user", text: "What does hi mean?" },
+			],
+			tools: [tool],
+			maxSteps,
+		});
+
+	const replies = (...answers: (() => Promise<Response>)[]) => {
+		let i = 0;
+		return () => {
+			const answer = answers[Math.min(i++, answers.length - 1)];
+			if (answer === undefined) throw new Error("no answer");
+			return answer();
+		};
+	};
+
+	it("runs the tool the model calls, sends back its result, and gives the model's words", async () => {
+		const { tool, inputs } = lookUp();
+		const { client, sent } = agentClient(
+			replies(
+				async () => toolUse("lookUp", { word: "hi" }),
+				message("Hi means hello."),
+			),
+		);
+
+		const result = await run(client, tool);
+
+		expect(result).toEqual({ ok: true, value: "Hi means hello." });
+		expect(inputs).toEqual([{ word: "hi" }]);
+		expect(sent).toHaveLength(2);
+		expect(sent[0]).toMatchObject({
+			system: [{ type: "text", text: "Be brief." }],
+			messages: [
+				{ role: "user", content: [{ type: "text", text: "Hi?" }] },
+				{ role: "assistant", content: [{ type: "text", text: "Hello." }] },
+				{
+					role: "user",
+					content: [{ type: "text", text: "What does hi mean?" }],
+				},
+			],
+			tools: [
+				{
+					name: "lookUp",
+					description: "Look a word up",
+					input_schema: {
+						type: "object",
+						properties: { word: { type: "string" } },
+						required: ["word"],
+						additionalProperties: false,
+					},
+				},
+			],
+		});
+		expect(JSON.stringify(sent[1]?.messages)).toContain(
+			'"tool_use_id":"toolu_1"',
+		);
+		expect(JSON.stringify(sent[1]?.messages)).toContain("hello");
+	});
+
+	it("gives input that breaks the schema to the tool, which answers it, instead of failing the run", async () => {
+		const { tool, inputs } = lookUp();
+		const { client, sent } = agentClient(
+			replies(
+				async () => toolUse("lookUp", { word: 42 }),
+				message("Sorry, I asked wrongly."),
+			),
+		);
+
+		const result = await run(client, tool);
+
+		expect(result).toEqual({ ok: true, value: "Sorry, I asked wrongly." });
+		expect(inputs).toEqual([{ word: 42 }]);
+		expect(JSON.stringify(sent[1]?.messages)).toContain("word must be text");
+	});
+
+	it("makes at most maxSteps model calls, and the last one may not call a tool", async () => {
+		const { tool, inputs } = lookUp();
+		const { client, sent } = agentClient(async (body) =>
+			JSON.stringify(body.tool_choice ?? null).includes("none")
+				? message("Done.")()
+				: toolUse("lookUp", { word: "hi" }, `toolu_${Math.random()}`),
+		);
+
+		const result = await run(client, tool, 3);
+
+		expect(result).toEqual({ ok: true, value: "Done." });
+		expect(sent).toHaveLength(3);
+		expect(inputs).toHaveLength(2);
+		expect(sent[0]?.tool_choice).toEqual({ type: "auto" });
+		expect(sent[2]?.tool_choice).toEqual({ type: "none" });
+	});
+
+	it("a model call with no answer within the timeout -> timeout", async () => {
+		const { tool } = lookUp();
+		let cancelled = false;
+		const { client } = agentClient(
+			(_, signal) =>
+				new Promise<Response>((_, reject) => {
+					signal?.addEventListener("abort", () => {
+						cancelled = true;
+						reject(signal.reason);
+					});
+				}),
+			50,
+		);
+
+		const started = Date.now();
+		const result = await run(client, tool);
+
+		expect(result).toEqual({ ok: false, error: { kind: "timeout" } });
+		expect(cancelled).toBe(true);
+		expect(Date.now() - started).toBeLessThan(1000);
+	});
+
+	it("stops after maxSteps model calls even if the model calls a tool on the last one, and does not run that call", async () => {
+		const { tool, inputs } = lookUp();
+		const { client, sent } = agentClient(async () =>
+			toolUse("lookUp", { word: "hi" }, `toolu_${Math.random()}`),
+		);
+
+		const result = await run(client, tool, 3);
+
+		// The call on the last step, where tools are off, is not run.
+		expect(sent).toHaveLength(3);
+		expect(inputs).toHaveLength(2);
+		expect(result).toEqual({
+			ok: false,
+			error: {
+				kind: "invalid-output",
+				detail: "the model called a tool when it had to answer",
+			},
+		});
+	});
+
+	it("tells the model when it calls a tool that does not exist, and goes on", async () => {
+		const { tool, inputs } = lookUp();
+		const { client, sent } = agentClient(
+			replies(
+				async () => toolUse("deleteAll", {}),
+				message("Sorry, I cannot do that."),
+			),
+		);
+
+		const result = await run(client, tool);
+
+		expect(result).toEqual({ ok: true, value: "Sorry, I cannot do that." });
+		expect(inputs).toEqual([]);
+		expect(JSON.stringify(sent[1]?.messages)).toContain("deleteAll");
+	});
+
+	it("one model call longer than the timeout -> timeout, though the run is within its total", async () => {
+		const { tool } = lookUp();
+		// 70 ms: over the 50 ms timeout for a call, under the run's 100 ms.
+		const { client } = agentClient(
+			(_, signal) =>
+				new Promise<Response>((resolve, reject) => {
+					const timer = setTimeout(() => resolve(message("Late.")()), 70);
+					signal?.addEventListener("abort", () => {
+						clearTimeout(timer);
+						reject(signal.reason);
+					});
+				}),
+			50,
+		);
+
+		expect(await run(client, tool)).toEqual({
+			ok: false,
+			error: { kind: "timeout" },
+		});
+	});
+
+	it("a run longer than twice the timeout in all -> timeout, even when each call is in time", async () => {
+		const { tool, inputs } = lookUp();
+		// Each call takes 40 ms, under the 50 ms timeout; five take 200 ms.
+		const { client } = agentClient(
+			(_, signal) =>
+				new Promise<Response>((resolve, reject) => {
+					const timer = setTimeout(
+						() =>
+							resolve(
+								toolUse("lookUp", { word: "hi" }, `toolu_${Math.random()}`),
+							),
+						40,
+					);
+					signal?.addEventListener("abort", () => {
+						clearTimeout(timer);
+						reject(signal.reason);
+					});
+				}),
+			50,
+		);
+
+		const result = await run(client, tool);
+
+		expect(result).toEqual({ ok: false, error: { kind: "timeout" } });
+		expect(inputs.length).toBeLessThan(4);
+	});
+
+	it.each([
+		[429, "rate_limit_error", { kind: "rate-limit" }],
+		[529, "overloaded_error", { kind: "provider-down" }],
+		[401, "authentication_error", { kind: "rejected", status: 401 }],
+	])("an HTTP %i -> its error", async (status, type, error) => {
+		const { tool } = lookUp();
+		const { client } = agentClient(apiError(status, type));
+
+		expect(await run(client, tool)).toEqual({ ok: false, error });
 	});
 });
 

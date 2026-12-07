@@ -8,6 +8,9 @@ export const disabledClient: LlmClient = {
 	async generate() {
 		return { ok: false, error: { kind: "disabled" } };
 	},
+	async runAgent() {
+		return { ok: false, error: { kind: "disabled" } };
+	},
 };
 
 /**

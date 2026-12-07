@@ -1,0 +1,297 @@
+import { describe, expect, it } from "vitest";
+import {
+	createNegotiator,
+	fallbackReply,
+	maxAgentSteps,
+	maxReplyLength,
+	type NegotiateRequest,
+} from "../../src/agent/negotiator.js";
+import { openDatabase } from "../../src/db/client.js";
+import { getLatestPath } from "../../src/db/paths.js";
+import { createProfile } from "../../src/db/profiles.js";
+import type { LlmError } from "../../src/llm/client.js";
+import {
+	type AgentScript,
+	createFakeClient,
+	type FakeReply,
+} from "../../src/llm/fake-client.js";
+import { loadDataset } from "../../src/load-data.js";
+import { createPlanner } from "../../src/planner.js";
+
+const dataset = loadDataset();
+
+/**
+ * A profile whose path is Git, DevOps, Linux, Docker, Kubernetes, and a
+ * negotiator whose model follows these replies. Docker needs Linux,
+ * Kubernetes needs DevOps (its parent) and Docker.
+ */
+async function setup(first: FakeReply, ...rest: FakeReply[]) {
+	const db = openDatabase(":memory:");
+	const llm = createFakeClient(first, ...rest);
+	const profile = createProfile(db, {
+		name: "Sam",
+		yearsOfExperience: 2,
+		weeklyHours: 10,
+		skills: [],
+		goal: { kind: "stack", skillIds: [88, 13, 204, 233] },
+	});
+	await createPlanner({ db, dataset, llm })(profile, undefined);
+	const negotiate = createNegotiator({ db, dataset, llm });
+	const ask = (message: string, patch: Partial<NegotiateRequest> = {}) =>
+		negotiate({
+			profileId: profile.id,
+			message,
+			history: [],
+			confirmedSkips: [],
+			...patch,
+		});
+	const order = () =>
+		getLatestPath(db, profile.id)?.steps.map(
+			(s) => `${dataset.skillsById.get(s.skillId)?.name}:${s.status}`,
+		);
+	return { db, llm, profile, ask, order };
+}
+
+const agent = (script: AgentScript): FakeReply => ({ agent: script });
+const asIs = [
+	"Git:todo",
+	"DevOps:todo",
+	"Linux:todo",
+	"Docker:todo",
+	"Kubernetes:todo",
+];
+
+describe("createNegotiator (D30)", () => {
+	it("gives the model the rules, the skill list, the tools, the chat and a step limit", async () => {
+		const { llm, ask } = await setup(agent({ reply: "Hi." }));
+
+		await ask("Why is Docker before Kubernetes?", {
+			history: [
+				{ role: "assistant", text: "Welcome back." },
+				{ role: "user", text: "Hi" },
+				{ role: "assistant", text: "Hello!" },
+			],
+		});
+
+		const request = llm.agentRequests[0];
+		expect(request).toMatchObject({
+			feature: "negotiator",
+			maxSteps: maxAgentSteps,
+			tools: [
+				"getProfile",
+				"getPath",
+				"explainStep",
+				"moveStep",
+				"skipStep",
+				"addSkillToGoal",
+				"removeSkillFromGoal",
+			],
+			// The chat starts with the user's turn, as the model expects.
+			messages: [
+				{ role: "user", text: "Hi" },
+				{ role: "assistant", text: "Hello!" },
+				{ role: "user", text: "Why is Docker before Kubernetes?" },
+			],
+		});
+		for (const rule of [
+			"Change the goal first",
+			"Be honest and short",
+			"Argue with reasons from the skill graph and the prerequisites",
+			"When the user has a good point, agree",
+			"Never say you changed something unless the tool returned ok: true",
+			"13: Docker",
+			"88: Kubernetes",
+		]) {
+			expect(request?.system).toContain(rule);
+		}
+		expect(request?.system).not.toContain("Sam");
+	});
+
+	it("sends only the last six turns", async () => {
+		const { llm, ask } = await setup(agent({ reply: "Hi." }));
+		const history = Array.from({ length: 8 }, (_, i) => ({
+			role: "user" as const,
+			text: `turn ${i}`,
+		}));
+
+		await ask("Now?", { history });
+
+		expect(llm.agentRequests[0]?.messages.map((m) => m.text)).toEqual([
+			"turn 2",
+			"turn 3",
+			"turn 4",
+			"turn 5",
+			"turn 6",
+			"turn 7",
+			"Now?",
+		]);
+	});
+
+	it("explains a refused move and changes nothing", async () => {
+		const reply =
+			"Kubernetes runs Docker containers and sits under DevOps, so it needs both first.";
+		const { llm, ask, order } = await setup(
+			agent({
+				calls: [
+					{ tool: "getPath", input: {} },
+					{ tool: "moveStep", input: { skillId: 88, toPosition: 2 } },
+				],
+				reply,
+			}),
+		);
+
+		const answer = await ask("Put Kubernetes second, I want it sooner.");
+
+		expect(answer).toEqual({ reply, changes: [], meta: { source: "ai" } });
+		expect(llm.toolCalls[1]?.output).toEqual({
+			ok: false,
+			reason: "Kubernetes needs DevOps and Docker first",
+		});
+		expect(order()).toEqual(asIs);
+	});
+
+	it("lists the changes tools made, written by code", async () => {
+		const { ask, order } = await setup(
+			agent({
+				// The goal first: a goal change builds the order again.
+				calls: [
+					{ tool: "addSkillToGoal", input: { skillId: 97 } },
+					{ tool: "moveStep", input: { skillId: 233, toPosition: 6 } },
+					{ tool: "skipStep", input: { skillId: 177 } },
+				],
+				reply: "Done: Bash is added, Git is last and DevOps is skipped.",
+			}),
+		);
+
+		const answer = await ask("Add Bash, put Git last, and skip DevOps.");
+
+		expect(answer.changes).toEqual([
+			{
+				tool: "addSkillToGoal",
+				skillId: 97,
+				skillName: "Bash",
+				summary: "Added Bash to your goal at level 3",
+			},
+			{
+				tool: "moveStep",
+				skillId: 233,
+				skillName: "Git",
+				summary: "Moved Git to step 6",
+			},
+			{
+				tool: "skipStep",
+				skillId: 177,
+				skillName: "DevOps",
+				summary: "Skipped DevOps",
+			},
+		]);
+		expect(order()).toContain("Bash:todo");
+		expect(order()).toContain("DevOps:skipped");
+		expect(order()?.at(-1)).toBe("Git:todo");
+	});
+
+	it("lists no change for a refused call or bad input", async () => {
+		const { ask, llm } = await setup(
+			agent({
+				calls: [
+					{ tool: "skipStep", input: { skillId: 204 } },
+					{ tool: "moveStep", input: { skillId: "Git", toPosition: 5 } },
+					{ tool: "addSkillToGoal", input: { skillId: 999 } },
+				],
+				reply: "Linux is a goal skill: press the button to confirm.",
+			}),
+		);
+
+		const answer = await ask("Skip Linux and move Git.");
+
+		expect(answer.changes).toEqual([]);
+		expect(llm.toolCalls.map((c) => c.output)).toMatchObject([
+			{
+				ok: false,
+				reason: expect.stringContaining("only after the user confirms"),
+			},
+			{ ok: false, reason: expect.stringMatching(/^bad input for moveStep/) },
+			{ ok: false, reason: "skill 999 does not exist" },
+		]);
+	});
+
+	it("skips a goal skill the user confirmed with the button", async () => {
+		const { ask, order } = await setup(
+			agent({
+				calls: [{ tool: "skipStep", input: { skillId: 204 } }],
+				reply: "Linux is skipped.",
+			}),
+		);
+
+		const answer = await ask("Yes, skip Linux.", { confirmedSkips: [204] });
+
+		expect(answer.changes).toMatchObject([{ summary: "Skipped Linux" }]);
+		expect(order()).toContain("Linux:skipped");
+	});
+
+	it("tidies the reply and cuts a long one", async () => {
+		const long = "word ".repeat(1000);
+		const tidy = await setup(agent({ reply: "  Fine,\n\n  thanks.  " }));
+		const cut = await setup(agent({ reply: long }));
+
+		expect((await tidy.ask("Hi")).reply).toBe("Fine, thanks.");
+		expect((await cut.ask("Hi")).reply).toHaveLength(maxReplyLength - 1);
+	});
+});
+
+describe("when the AI fails (D30)", () => {
+	const everyError: LlmError[] = [
+		{ kind: "timeout" },
+		{ kind: "rate-limit" },
+		{ kind: "provider-down" },
+		{ kind: "invalid-output", detail: "no text" },
+		{ kind: "circuit-open" },
+		{ kind: "disabled" },
+		{ kind: "rejected", status: 401 },
+	];
+
+	it.each(everyError)(
+		"$kind: gives the fallback reply, and the path stays as it was",
+		async (error) => {
+			const { ask, order } = await setup({ error });
+
+			expect(await ask("Why Docker first?")).toEqual({
+				reply: fallbackReply,
+				changes: [],
+				meta: { source: "fallback", note: "AI coach not available right now" },
+			});
+			expect(order()).toEqual(asIs);
+		},
+	);
+
+	it("gives the fallback for an empty reply", async () => {
+		const { ask } = await setup(agent({ reply: "  \n " }));
+
+		expect((await ask("Hi")).meta.source).toBe("fallback");
+	});
+
+	it("still lists a change a tool made before the AI failed", async () => {
+		const { ask, order } = await setup(
+			agent({
+				calls: [{ tool: "moveStep", input: { skillId: 233, toPosition: 5 } }],
+				error: { kind: "timeout" },
+			}),
+		);
+
+		const answer = await ask("Move Git to the end.");
+
+		expect(answer).toEqual({
+			reply: fallbackReply,
+			changes: [
+				{
+					tool: "moveStep",
+					skillId: 233,
+					skillName: "Git",
+					summary: "Moved Git to step 5",
+				},
+			],
+			meta: { source: "fallback", note: "AI coach not available right now" },
+		});
+		expect(order()?.at(-1)).toBe("Git:todo");
+	});
+});

@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { Db } from "./db/client.js";
 import type { Dataset } from "./domain/data.js";
 import type { LlmClient } from "./llm/client.js";
+import { agentRoutes } from "./routes/agent.js";
 import { gapRoutes } from "./routes/gap.js";
 import { goalRoutes } from "./routes/goals.js";
 import { pathRoutes } from "./routes/path.js";
@@ -40,6 +41,7 @@ export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
 	app.register(pathRoutes, deps);
 	app.register(progressRoutes, deps);
 	app.register(goalRoutes, deps);
+	app.register(agentRoutes, deps);
 
 	return app;
 }

@@ -280,7 +280,7 @@ export function createAgentTools({
 		defineTool({
 			name: "addSkillToGoal",
 			description:
-				"Add a skill to the user's goal, then plan the path again, keeping the work done. Returns what changed in the path.",
+				"Add a skill to the user's goal, then plan the path again: done work is kept, but the order is built again and skipped steps come back as todo. Returns what changed in the path.",
 			input: z.strictObject({
 				skillId: field.skillId.describe("The skill's id in the skill graph"),
 				targetLevel: field.level
@@ -293,7 +293,7 @@ export function createAgentTools({
 		defineTool({
 			name: "removeSkillFromGoal",
 			description:
-				"Remove a skill from the user's goal, with the prerequisites only it needed, then plan the path again, keeping the work done. Returns what changed in the path.",
+				"Remove a skill from the user's goal, with the prerequisites only it needed, then plan the path again: done work is kept, but the order is built again and skipped steps come back as todo. Returns what changed in the path.",
 			input: z.strictObject({
 				skillId: field.skillId.describe("The skill's id in the skill graph"),
 			}),

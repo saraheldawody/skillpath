@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { fallbackReply } from "../../src/agent/negotiator.js";
 import { buildApp } from "../../src/app.js";
 import { llmFaults } from "../../src/config.js";
 import { openDatabase } from "../../src/db/client.js";
@@ -94,6 +95,25 @@ async function expectFallbacksEverywhere(
 	);
 	expect(read.statusCode).toBe(200);
 	expect(read.json()).toEqual(path);
+
+	// The path negotiator (D30): the fallback reply, and the path as it was.
+	const talked = await send(
+		app.inject({
+			method: "POST",
+			url: `/profiles/${id}/agent`,
+			body: { message: "Why is Docker before Kubernetes?" },
+		}),
+	);
+	expect(talked.statusCode).toBe(200);
+	expect(talked.json()).toEqual({
+		reply: fallbackReply,
+		changes: [],
+		meta: { source: "fallback", note: "AI coach not available right now" },
+	});
+	const after = await send(
+		app.inject({ method: "GET", url: `/profiles/${id}/path` }),
+	);
+	expect(after.json()).toEqual(path);
 }
 
 /** One error of every kind: a new kind does not compile here until it is added. */
@@ -153,7 +173,8 @@ describe("every AI route falls back with each LLM_FAULT, as the server wires the
 
 		await expectFallbacksEverywhere(app, settle);
 
-		// malformed: one repair; the others: two retries, then the circuit opens.
-		expect(attempts).toEqual(fault === "malformed" ? [2, 2] : [3, 0]);
+		// malformed: one repair; the others: two retries, then the circuit
+		// opens. The agent run is never retried (D30).
+		expect(attempts).toEqual(fault === "malformed" ? [2, 2, 1] : [3, 0, 0]);
 	});
 });

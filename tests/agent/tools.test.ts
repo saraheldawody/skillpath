@@ -387,6 +387,17 @@ describe("addSkillToGoal", () => {
 		]);
 	});
 
+	it("builds the order again and brings skipped steps back as todo, as any replan (D26)", async () => {
+		const { run, saved } = await setup();
+		await run("moveStep", { skillId: 233, toPosition: 5 });
+		await run("skipStep", { skillId: 177 });
+
+		await run("addSkillToGoal", { skillId: 97 });
+
+		expect(order(saved())?.slice(0, 2)).toEqual(["Git", "DevOps"]);
+		expect(saved()?.steps[1]?.status).toBe("todo");
+	});
+
 	it("refuses a skill that is not in the graph, or one the user already has at that level", async () => {
 		const { run, db, profile, saved } = await setup({
 			skills: [{ skillId: 97, level: 4 }],

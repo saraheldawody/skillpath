@@ -252,6 +252,9 @@ describe("circuit breaker (D17)", () => {
 				await new Promise((resolve) => setTimeout(resolve, 10_000));
 				return { ok: true, value: req.schema.parse({ text: "late" }) };
 			},
+			async runAgent() {
+				return { ok: false, error: { kind: "disabled" } };
+			},
 		};
 		const client = createResilientClient(inner, { log });
 
@@ -380,5 +383,67 @@ describe("logging (D17)", () => {
 		});
 		expect(lines).toHaveLength(1);
 		expect(JSON.stringify(lines)).not.toContain(key);
+	});
+});
+
+describe("agent runs (D30)", () => {
+	const askAgent = (client: LlmClient) =>
+		client.runAgent({
+			feature: "negotiator",
+			system: "Be brief.",
+			messages: [{ role: "user", text: "Hi?" }],
+			tools: [],
+			maxSteps: 5,
+		});
+	const replyHi = { agent: { reply: "Hi!" } };
+
+	it("gives the run's answer and logs one line", async () => {
+		const { client, lines } = setup(replyHi);
+
+		expect(await askAgent(client)).toEqual({ ok: true, value: "Hi!" });
+		expect(lines).toEqual([
+			{
+				level: "info",
+				fields: {
+					feature: "negotiator",
+					ms: expect.any(Number),
+					attempts: 1,
+					result: "ok",
+				},
+				message: "LLM call",
+			},
+		]);
+	});
+
+	it.each([
+		down,
+		{ error: { kind: "timeout" } },
+		{ error: { kind: "invalid-output", detail: "no text" } },
+	] as const)("never retries or repairs a run: $error.kind", async (reply) => {
+		const { client, fake } = setup(reply, replyHi);
+
+		expect(await askAgent(client)).toEqual({ ok: false, error: reply.error });
+		expect(fake.agentRequests).toHaveLength(1);
+	});
+
+	it("counts failed runs for the circuit, and answers circuit-open without calling the AI once it is open", async () => {
+		const { client, fake } = setup(down);
+
+		for (let i = 0; i < 3; i++) await askAgent(client);
+		const whileOpen = await askAgent(client);
+
+		expect(whileOpen).toEqual(circuitOpenResult);
+		expect(fake.agentRequests).toHaveLength(3);
+		expect(await ask(client)).toEqual(circuitOpenResult);
+	});
+
+	it("lets one trial run decide after the circuit's wait", async () => {
+		const { client } = setup(down, down, down, replyHi);
+		for (let i = 0; i < 3; i++) await askAgent(client);
+
+		await vi.advanceTimersByTimeAsync(60_000);
+
+		expect(await askAgent(client)).toEqual({ ok: true, value: "Hi!" });
+		expect(await askAgent(client)).toEqual({ ok: true, value: "Hi!" });
 	});
 });

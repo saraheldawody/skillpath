@@ -35,7 +35,43 @@ export type LlmRequest<T> = {
 	readonly prompt: string;
 };
 
+/** A turn of a chat with the agent. Only the words: tool calls are not kept. */
+export type ChatTurn = {
+	readonly role: "user" | "assistant";
+	readonly text: string;
+};
+
+/**
+ * A tool the model may call during an agent run (D30). `execute` gets the
+ * model's input as it is and checks it itself, so bad input is answered,
+ * not thrown.
+ */
+export type LlmTool = {
+	readonly name: string;
+	readonly description: string;
+	/** Sent to the model as the tool's JSON Schema. */
+	readonly input: z.ZodType;
+	readonly execute: (input: unknown) => Promise<unknown>;
+};
+
+export type AgentRequest = {
+	/** The feature making the call, as in LlmRequest. */
+	readonly feature: string;
+	readonly system: string;
+	/** The chat so far, ending with the user's new message. */
+	readonly messages: readonly ChatTurn[];
+	readonly tools: readonly LlmTool[];
+	/** Model calls at most. The last one cannot call a tool, so the run ends in words. */
+	readonly maxSteps: number;
+};
+
 export interface LlmClient {
 	/** Never rejects: every failure comes back as `{ ok: false, error }`. */
 	generate<T>(req: LlmRequest<T>): Promise<LlmResult<T>>;
+	/**
+	 * Lets the model call tools until it answers in words, then gives that
+	 * answer (D30). Tools run as the model calls them, so a run that fails
+	 * may already have called some. Never rejects.
+	 */
+	runAgent(req: AgentRequest): Promise<LlmResult<string>>;
 }
