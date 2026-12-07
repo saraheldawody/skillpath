@@ -1,4 +1,4 @@
-import type { AiStatus, Catalog } from "../api/schemas.js";
+import { type AiStatus, type Catalog, maxChatText } from "../api/schemas.js";
 import type { AiMeta } from "../domain/ai-meta.js";
 import * as field from "../domain/fields.js";
 import {
@@ -11,7 +11,8 @@ import {
 } from "../domain/profile.js";
 
 // The page's logic without the browser (D32): what the badge says, and how
-// the profile form becomes a profile. The server checks everything again.
+// the page's forms become what the API takes. The server checks everything
+// again.
 
 /**
  * The badge after an answer: a fallback turns it to off, an AI answer to on,
@@ -176,4 +177,19 @@ export function newProfileFromFields(
 	return parsed.success
 		? { ok: true, value: parsed.data }
 		: { ok: false, message: firstIssue(parsed.error.issues) };
+}
+
+/** A message to the coach (D30): not empty, and not longer than the server takes. */
+export function chatMessageFromFields(fields: Fields): FormResult<string> {
+	const message = text(fields.get("message"));
+	if (message === "") {
+		return { ok: false, message: "write a message to the coach first" };
+	}
+	if (message.length > maxChatText) {
+		return {
+			ok: false,
+			message: `a message can have at most ${maxChatText} characters`,
+		};
+	}
+	return { ok: true, value: message };
 }

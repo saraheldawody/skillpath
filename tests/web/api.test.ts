@@ -63,10 +63,12 @@ describe("createApi (D32)", () => {
 
 		await api.saveSkills("a/b", []);
 		await api.saveGoal(profile.id, { kind: "stack", skillIds: [13] });
+		await api.talk("a/b", { message: "Hi" });
 
 		expect(sent.map((s) => `${s.init.method} ${s.url}`)).toEqual([
 			"PUT /profiles/a%2Fb/skills",
 			`PUT /profiles/${profile.id}/goal`,
+			"POST /profiles/a%2Fb/agent",
 		]);
 	});
 
@@ -112,6 +114,36 @@ describe("createApi (D32)", () => {
 				[`POST /paths/${pathId}/steps/3/skip`, '{"confirm":true}'],
 			],
 		);
+	});
+
+	it("sends a message to the coach and reads its answer", async () => {
+		const answer = {
+			reply: "Linux is in your goal: press the button to confirm.",
+			changes: [],
+			confirmSkips: [{ skillId: 204, skillName: "Linux" }],
+			meta: { source: "ai" },
+		};
+		const { api, sent } = fakeFetch(200, answer);
+		const message = {
+			message: "Skip Linux.",
+			history: [{ role: "user" as const, text: "Hi" }],
+			confirmedSkips: [],
+		};
+
+		expect(await api.talk(profile.id, message)).toEqual({
+			ok: true,
+			value: answer,
+		});
+		expect(sent).toEqual([
+			{
+				url: `/profiles/${profile.id}/agent`,
+				init: {
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify(message),
+				},
+			},
+		]);
 	});
 
 	it("says the status when an error answer has no message", async () => {

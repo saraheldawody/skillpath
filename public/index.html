@@ -53,6 +53,18 @@
 			<p>After your last change to the goal, skills or gap.</p>
 			<div id="diff-body"></div>
 		</section>
+		<section id="coach" aria-labelledby="coach-title" hidden>
+			<h2 id="coach-title">Coach</h2>
+			<p>Ask why a step is where it is, or argue for a change. The coach can move or skip steps and add or remove goal skills, when the rules allow it.</p>
+			<div id="coach-log" aria-live="polite"></div>
+			<form id="coach-form">
+				<textarea name="message" rows="3" maxlength="2000" aria-label="Message to the coach"
+					placeholder="For example: I use Linux at work. Do I need that step?"></textarea>
+				<button type="submit">Send</button>
+				<small>Ctrl+Enter sends too.</small>
+				<p id="coach-message" role="status"></p>
+			</form>
+		</section>
 	</main>
 	<noscript>This page needs JavaScript.</noscript>
 </body>

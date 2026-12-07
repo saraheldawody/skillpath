@@ -32,7 +32,7 @@ const toolMessage = z.object({
 
 const toolResult = z.union([
 	z.object({ ok: z.literal(true) }).loose(),
-	z.object({ ok: z.literal(false), reason: z.string() }),
+	z.object({ ok: z.literal(false), reason: z.string() }).loose(),
 ]);
 
 /** What the newest tool result in the prompt says. */
@@ -155,12 +155,14 @@ describe("the agent with the AI SDK's mock model (step 4.5)", () => {
 		expect(res.json()).toEqual({
 			reply: "I can't do that: Kubernetes needs DevOps and Docker first.",
 			changes: [],
+			confirmSkips: [],
 			meta: { source: "ai" },
 		});
 		expect(await path()).toEqual(before);
 		// The reason came from the tool, through the AI SDK, to the model.
 		expect(lastToolResult(prompts[2])).toEqual({
 			ok: false,
+			kind: "breaks-order",
 			reason: "Kubernetes needs DevOps and Docker first",
 		});
 	});
@@ -183,6 +185,7 @@ describe("the agent with the AI SDK's mock model (step 4.5)", () => {
 					summary: "Skipped DevOps",
 				},
 			],
+			confirmSkips: [],
 			meta: { source: "ai" },
 		});
 		expect(
@@ -214,11 +217,13 @@ describe("the agent with the AI SDK's mock model (step 4.5)", () => {
 			reply:
 				"I can't do that: Linux is a goal skill: skip it only after the user confirms.",
 			changes: [],
+			confirmSkips: [{ skillId: 204, skillName: "Linux" }],
 		});
 		expect((await asked.path()).steps[2]?.status).toBe("todo");
 		expect(done.json()).toMatchObject({
 			reply: "Done: Linux is skipped.",
 			changes: [{ summary: "Skipped Linux" }],
+			confirmSkips: [],
 		});
 		expect((await confirmed.path()).steps[2]?.status).toBe("skipped");
 	});

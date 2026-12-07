@@ -9,9 +9,16 @@ import { conflictSchema } from "../api/schemas.js";
 import type { AiMeta } from "../domain/ai-meta.js";
 import type { Profile } from "../domain/profile.js";
 import { createApi } from "./api.js";
+import {
+	type CoachTurn,
+	chatView,
+	confirmSkipMessage,
+	historyFor,
+} from "./coach-view.js";
 import { html, type SafeHtml } from "./html.js";
 import { diffView, gapView, pathView } from "./path-view.js";
 import {
+	chatMessageFromFields,
 	gapSkillFromFields,
 	goalFromFields,
 	newProfileFromFields,
@@ -39,8 +46,12 @@ type State = {
 	profile: Profile | undefined;
 	gap: readonly GapItem[] | undefined;
 	path: NamedPath | undefined;
-	/** What the last replan changed; cleared when a step is marked. */
+	/** What the last replan changed; cleared when the path changes otherwise. */
 	diff: ReplanDiff | undefined;
+	/** The coach chat, kept only in this page (D32). */
+	chat: CoachTurn[];
+	/** True while the coach is answering. */
+	coachWaiting: boolean;
 };
 
 /** A message to show, or undefined when all went well. */
@@ -92,14 +103,27 @@ function renderSection<T>(
 	);
 }
 
+/** The coach is there once there is a path to talk about. */
+function renderCoach(state: State): void {
+	find("#coach", HTMLElement).hidden = state.path === undefined;
+	show(
+		find("#coach-log", HTMLElement),
+		chatView(state.chat, state.coachWaiting),
+	);
+}
+
 function renderPlan(state: State): void {
 	renderSection("gap", state.gap, (gap) => gapView(gap, state.catalog));
 	renderSection("path", state.path, pathView);
 	renderSection("diff", state.diff, diffView);
+	renderCoach(state);
 }
 
-/** A message in one part of the page: profile, gap or path. */
-function say(part: "profile" | "gap" | "path", message: string): void {
+/** A message in one part of the page: profile, gap, path or coach. */
+function say(
+	part: "profile" | "gap" | "path" | "coach",
+	message: string,
+): void {
 	const where = document.querySelector(`#${part}-message`);
 	if (where !== null) where.textContent = message;
 }
@@ -159,6 +183,7 @@ function newProfile(state: State): void {
 		gap: undefined,
 		path: undefined,
 		diff: undefined,
+		chat: [],
 	});
 	renderProfile(state);
 	renderPlan(state);
@@ -308,6 +333,75 @@ async function markStep(
 	renderPlan(state);
 }
 
+/** After the coach changed the path: the newest path and the gap, read again. */
+async function reloadPlan(state: State, id: string): Promise<Problem> {
+	const path = await api.getPath(id);
+	if (!path.ok) return path.message;
+	state.path = path.value;
+	// The diff box was about an older change.
+	state.diff = undefined;
+	const gap = await api.gap(id);
+	if (!gap.ok) return gap.message;
+	state.gap = gap.value;
+	return undefined;
+}
+
+/**
+ * Sends a message to the coach with the last turns of the chat (D30). The
+ * message shows at once; if the server does not answer, it is taken back.
+ * Says whether the coach answered.
+ */
+async function sendChat(
+	state: State,
+	message: string,
+	confirmedSkips: number[],
+): Promise<boolean> {
+	if (state.profile === undefined) return false;
+	const id = state.profile.id;
+	const history = historyFor(state.chat);
+	const turn: CoachTurn = { role: "user", text: message };
+	state.chat.push(turn);
+	state.coachWaiting = true;
+	say("coach", "");
+	renderCoach(state);
+	const answer = await api.talk(id, { message, history, confirmedSkips });
+	state.coachWaiting = false;
+	if (!answer.ok) {
+		state.chat = state.chat.filter((t) => t !== turn);
+		renderCoach(state);
+		say("coach", answer.message);
+		return false;
+	}
+	state.chat.push({ role: "assistant", answer: answer.value });
+	noteAi(state, answer.value.meta);
+	const problem =
+		answer.value.changes.length > 0 ? await reloadPlan(state, id) : undefined;
+	renderPlan(state);
+	if (problem !== undefined) say("coach", problem);
+	return true;
+}
+
+/** The message box: it cannot be changed while the coach answers, and empties once it has. */
+async function talkToCoach(state: State, fields: FormData): Promise<void> {
+	const form = chatMessageFromFields(fields);
+	if (!form.ok) return say("coach", form.message);
+	const box = find("textarea[name=message]", HTMLTextAreaElement);
+	box.readOnly = true;
+	try {
+		if (await sendChat(state, form.value, [])) box.value = "";
+	} finally {
+		box.readOnly = false;
+	}
+}
+
+/** The "Yes, skip" button: the next message carries the user's confirmation (D28). */
+async function confirmSkip(state: State, skillId: number): Promise<void> {
+	const name =
+		state.catalog.skills.find((s) => s.id === skillId)?.name ??
+		`skill ${skillId}`;
+	await sendChat(state, confirmSkipMessage(name), [skillId]);
+}
+
 /** The profile this browser saved, if the server still has it. */
 async function savedProfile(): Promise<Profile | undefined> {
 	const id = localStorage.getItem(profileKey);
@@ -337,6 +431,7 @@ function listen(state: State): void {
 		"remove-gap-skill": (el) => removeGapSkill(state, numberIn(el, "skillId")),
 		"step-done": (el) => markStep(state, numberIn(el, "position"), "done"),
 		"step-skip": (el) => markStep(state, numberIn(el, "position"), "skip"),
+		"confirm-skip": (el) => confirmSkip(state, numberIn(el, "skillId")),
 	};
 
 	document.addEventListener("click", (event) => {
@@ -360,6 +455,7 @@ function listen(state: State): void {
 	const forms: Record<string, (fields: FormData) => Promise<void>> = {
 		"profile-form": (fields) => saveProfile(state, fields),
 		"gap-add": (fields) => addGapSkill(state, fields),
+		"coach-form": (fields) => talkToCoach(state, fields),
 	};
 
 	document.addEventListener("submit", (event) => {
@@ -370,6 +466,16 @@ function listen(state: State): void {
 		event.preventDefault();
 		const button = form.querySelector<HTMLButtonElement>("[type=submit]");
 		void whileBusy(button, () => save(new FormData(form)));
+	});
+
+	// Ctrl+Enter (or Cmd+Enter) sends the message to the coach.
+	document.addEventListener("keydown", (event) => {
+		const el = event.target;
+		const send = event.key === "Enter" && (event.ctrlKey || event.metaKey);
+		if (send && el instanceof HTMLTextAreaElement && el.name === "message") {
+			event.preventDefault();
+			el.form?.requestSubmit();
+		}
 	});
 }
 
@@ -385,6 +491,8 @@ async function start(): Promise<void> {
 		gap: undefined,
 		path: undefined,
 		diff: undefined,
+		chat: [],
+		coachWaiting: false,
 	};
 	const problem =
 		state.profile === undefined

@@ -1,57 +1,13 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
-import { z } from "zod";
-import {
-	createNegotiator,
-	maxHistory,
-	maxReplyLength,
-} from "../agent/negotiator.js";
+import { createNegotiator } from "../agent/negotiator.js";
+import { agentAnswerSchema, agentMessageSchema } from "../api/schemas.js";
 import type { Db } from "../db/client.js";
 import { getProfile } from "../db/profiles.js";
-import { aiMetaSchema } from "../domain/ai-meta.js";
 import type { Dataset } from "../domain/data.js";
-import * as field from "../domain/fields.js";
 import type { LlmClient } from "../llm/client.js";
 import { notFound, notFoundSchema, profileParams } from "./shared.js";
 
 export type AgentRoutesOptions = { db: Db; dataset: Dataset; llm: LlmClient };
-
-/** Same limit as a project goal's description. */
-const maxMessageLength = 2000;
-
-const agentBody = z.strictObject({
-	message: z.string().trim().min(1).max(maxMessageLength),
-	/** The last turns of the chat, oldest first (D30). */
-	history: z
-		.array(
-			z.strictObject({
-				role: z.enum(["user", "assistant"]),
-				text: z.string().trim().min(1).max(maxReplyLength),
-			}),
-		)
-		.max(maxHistory)
-		.default([]),
-	/** Goal skills, by id, the user confirmed skipping with the screen's button (D28). */
-	confirmedSkips: z.array(field.skillId).max(20).default([]),
-});
-
-const agentAnswerSchema = z.strictObject({
-	reply: z.string().min(1),
-	/** What the agent changed: only tools that returned ok: true (D30). */
-	changes: z.array(
-		z.strictObject({
-			tool: z.enum([
-				"moveStep",
-				"skipStep",
-				"addSkillToGoal",
-				"removeSkillFromGoal",
-			]),
-			skillId: field.skillId,
-			skillName: z.string(),
-			summary: z.string(),
-		}),
-	),
-	meta: aiMetaSchema,
-});
 
 export const agentRoutes: FastifyPluginAsyncZod<AgentRoutesOptions> = async (
 	app,
@@ -65,7 +21,7 @@ export const agentRoutes: FastifyPluginAsyncZod<AgentRoutesOptions> = async (
 		{
 			schema: {
 				params: profileParams,
-				body: agentBody,
+				body: agentMessageSchema,
 				response: { 200: agentAnswerSchema, 404: notFoundSchema },
 			},
 		},

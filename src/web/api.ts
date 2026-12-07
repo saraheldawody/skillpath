@@ -1,6 +1,9 @@
 import type { z } from "zod";
 import {
+	type AgentAnswer,
+	type AgentMessage,
 	type AiStatus,
+	agentAnswerSchema,
 	aiStatusSchema,
 	type Catalog,
 	catalogSchema,
@@ -182,6 +185,12 @@ export function createApi(fetchFn: FetchLike) {
 			call("POST", `${stepUrl(pathId, position)}/skip`, markedPathSchema, {
 				confirm,
 			}),
+		/** A message to the coach; it may change the path (D30). */
+		talk: (
+			id: string,
+			message: AgentMessage,
+		): Promise<ApiResult<AgentAnswer>> =>
+			call("POST", `${profileUrl(id)}/agent`, agentAnswerSchema, message),
 	};
 }
 

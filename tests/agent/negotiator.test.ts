@@ -3,9 +3,9 @@ import {
 	createNegotiator,
 	fallbackReply,
 	maxAgentSteps,
-	maxReplyLength,
 	type NegotiateRequest,
 } from "../../src/agent/negotiator.js";
+import { maxChatText } from "../../src/api/schemas.js";
 import { openDatabase } from "../../src/db/client.js";
 import { getLatestPath } from "../../src/db/paths.js";
 import { createProfile } from "../../src/db/profiles.js";
@@ -142,9 +142,15 @@ describe("createNegotiator (D30)", () => {
 
 		const answer = await ask("Put Kubernetes second, I want it sooner.");
 
-		expect(answer).toEqual({ reply, changes: [], meta: { source: "ai" } });
+		expect(answer).toEqual({
+			reply,
+			changes: [],
+			confirmSkips: [],
+			meta: { source: "ai" },
+		});
 		expect(llm.toolCalls[1]?.output).toEqual({
 			ok: false,
+			kind: "breaks-order",
 			reason: "Kubernetes needs DevOps and Docker first",
 		});
 		expect(order()).toEqual(asIs);
@@ -226,7 +232,73 @@ describe("createNegotiator (D30)", () => {
 		const answer = await ask("Yes, skip Linux.", { confirmedSkips: [204] });
 
 		expect(answer.changes).toMatchObject([{ summary: "Skipped Linux" }]);
+		expect(answer.confirmSkips).toEqual([]);
 		expect(order()).toContain("Linux:skipped");
+	});
+
+	it("lists each goal skip the rules refused until the user confirms, once, in order (D32)", async () => {
+		const { ask, order } = await setup(
+			agent({
+				calls: [
+					{ tool: "skipStep", input: { skillId: 204 } },
+					// Refused for another reason: Bash is not in the path.
+					{ tool: "skipStep", input: { skillId: 97 } },
+					{ tool: "skipStep", input: { skillId: 13 } },
+					{ tool: "skipStep", input: { skillId: 204 } },
+				],
+				reply:
+					"Linux and Docker are goal skills: press the buttons to confirm.",
+			}),
+		);
+
+		const answer = await ask("Skip Linux, Bash and Docker.");
+
+		expect(answer.confirmSkips).toEqual([
+			{ skillId: 204, skillName: "Linux" },
+			{ skillId: 13, skillName: "Docker" },
+		]);
+		expect(answer.changes).toEqual([]);
+		expect(order()).toEqual(asIs);
+	});
+
+	it("lists no skip to confirm for a prerequisite, which skips at once, or a refused move", async () => {
+		const { ask } = await setup(
+			agent({
+				calls: [
+					{ tool: "skipStep", input: { skillId: 177 } },
+					{ tool: "moveStep", input: { skillId: 88, toPosition: 1 } },
+				],
+				reply: "DevOps is skipped. Kubernetes needs Docker first.",
+			}),
+		);
+
+		const answer = await ask("Skip DevOps, and do Kubernetes first.");
+
+		expect(answer.changes).toMatchObject([{ summary: "Skipped DevOps" }]);
+		expect(answer.confirmSkips).toEqual([]);
+	});
+
+	it("drops a skip to confirm when the skill then leaves the goal, not when it moves", async () => {
+		const { ask, order } = await setup(
+			agent({
+				calls: [
+					{ tool: "skipStep", input: { skillId: 233 } },
+					{ tool: "moveStep", input: { skillId: 233, toPosition: 5 } },
+					{ tool: "skipStep", input: { skillId: 13 } },
+					{ tool: "removeSkillFromGoal", input: { skillId: 13 } },
+				],
+				reply: "Git is last. Docker is out of your goal.",
+			}),
+		);
+
+		const answer = await ask("Skip Git and Docker.");
+
+		expect(answer.confirmSkips).toEqual([{ skillId: 233, skillName: "Git" }]);
+		expect(answer.changes.map((change) => change.tool)).toEqual([
+			"moveStep",
+			"removeSkillFromGoal",
+		]);
+		expect(order()?.some((step) => step.startsWith("Docker:"))).toBe(false);
 	});
 
 	it("tidies the reply and cuts a long one", async () => {
@@ -235,7 +307,7 @@ describe("createNegotiator (D30)", () => {
 		const cut = await setup(agent({ reply: long }));
 
 		expect((await tidy.ask("Hi")).reply).toBe("Fine, thanks.");
-		expect((await cut.ask("Hi")).reply).toHaveLength(maxReplyLength - 1);
+		expect((await cut.ask("Hi")).reply).toHaveLength(maxChatText - 1);
 	});
 });
 
@@ -258,11 +330,26 @@ describe("when the AI fails (D30)", () => {
 			expect(await ask("Why Docker first?")).toEqual({
 				reply: fallbackReply,
 				changes: [],
+				confirmSkips: [],
 				meta: { source: "fallback", note: "AI coach not available right now" },
 			});
 			expect(order()).toEqual(asIs);
 		},
 	);
+
+	it("lists no skip to confirm in a fallback: the model never asked the user", async () => {
+		const { ask } = await setup(
+			agent({
+				calls: [{ tool: "skipStep", input: { skillId: 204 } }],
+				error: { kind: "timeout" },
+			}),
+		);
+
+		const answer = await ask("Skip Linux.");
+
+		expect(answer.reply).toBe(fallbackReply);
+		expect(answer.confirmSkips).toEqual([]);
+	});
 
 	it("gives the fallback for an empty reply", async () => {
 		const { ask } = await setup(agent({ reply: "  \n " }));
@@ -290,6 +377,7 @@ describe("when the AI fails (D30)", () => {
 					summary: "Moved Git to step 5",
 				},
 			],
+			confirmSkips: [],
 			meta: { source: "fallback", note: "AI coach not available right now" },
 		});
 		expect(order()?.at(-1)).toBe("Git:todo");

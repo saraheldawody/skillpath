@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { afterAll, describe, expect, it } from "vitest";
+import { maxChatText } from "../../src/api/schemas.js";
 import { buildApp } from "../../src/app.js";
 import { openDatabase } from "../../src/db/client.js";
 import { createFakeClient } from "../../src/llm/fake-client.js";
@@ -60,6 +61,18 @@ describe("the page (D32)", () => {
 		}
 	});
 
+	it("has a hidden coach section with the chat and a message box as long as the server takes", async () => {
+		const html = await page();
+
+		expect(html).toMatch(/<section id="coach"[^>]* hidden>/);
+		expect(html).toContain('<div id="coach-log" aria-live="polite"></div>');
+		expect(html).toMatch(
+			new RegExp(
+				`<form id="coach-form">\\s*<textarea name="message"[^>]* maxlength="${maxChatText}"`,
+			),
+		);
+	});
+
 	it("puts the parts in the order the step asks for", async () => {
 		const html = await page();
 		const at = (id: string) => html.indexOf(`id="${id}"`);
@@ -68,6 +81,7 @@ describe("the page (D32)", () => {
 		expect(at("profile-body")).toBeLessThan(at("gap"));
 		expect(at("gap")).toBeLessThan(at("path"));
 		expect(at("path")).toBeLessThan(at("diff"));
+		expect(at("diff")).toBeLessThan(at("coach"));
 	});
 });
 

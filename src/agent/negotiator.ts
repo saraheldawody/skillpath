@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { maxChatHistory, maxChatText } from "../api/schemas.js";
 import type { FallbackMeta } from "../domain/ai-meta.js";
 import { defaultTargetLevel } from "../domain/gap.js";
 import { buildGraph } from "../domain/graph.js";
@@ -15,12 +16,8 @@ import {
 // their own words, and the agent answers with reasons and changes the path
 // through its tools (D29, D30).
 
-/** Earlier turns sent with a new message. */
-export const maxHistory = 6;
 /** Model calls in one answer; the last one answers in words (D30). */
 export const maxAgentSteps = 5;
-/** Longer replies are cut, so one answer cannot fill the screen. */
-export const maxReplyLength = 2000;
 
 /** The reply when the AI cannot answer (D30). The path is not changed by it. */
 export const fallbackReply =
@@ -31,10 +28,13 @@ const fallbackMeta: FallbackMeta = {
 	note: "AI coach not available right now",
 };
 
-/** The model's answer, checked like any LLM output: words, tidied and cut. */
+/**
+ * The model's answer, checked like any LLM output: words, tidied and cut to
+ * maxChatText, so one answer cannot fill the screen.
+ */
 const replySchema = z
 	.string()
-	.transform((text) => tidyText(text, maxReplyLength))
+	.transform((text) => tidyText(text, maxChatText))
 	.pipe(z.string().min(1));
 
 /** A change the agent made: only from a tool that returned ok: true. */
@@ -44,6 +44,12 @@ export type AgentChange = {
 	readonly skillName: string;
 	/** What changed, written by code, not by the model. */
 	readonly summary: string;
+};
+
+/** A goal skill the agent tried to skip, waiting for the user's confirmation (D28). */
+export type SkipToConfirm = {
+	readonly skillId: number;
+	readonly skillName: string;
 };
 
 const changeTools = [
@@ -67,7 +73,7 @@ const changeInput = z.object({
 export type NegotiateRequest = {
 	readonly profileId: string;
 	readonly message: string;
-	/** Earlier turns, oldest first; only the last maxHistory are sent. */
+	/** Earlier turns, oldest first; only the last maxChatHistory are sent. */
 	readonly history: readonly ChatTurn[];
 	/** Goal skills the user confirmed skipping with the screen's button (D28). */
 	readonly confirmedSkips: readonly number[];
@@ -76,6 +82,12 @@ export type NegotiateRequest = {
 export type NegotiatorAnswer = {
 	readonly reply: string;
 	readonly changes: AgentChange[];
+	/**
+	 * Goal skills skipStep refused until the user confirms, so the page can
+	 * offer a button; built by code, like changes. Empty in a fallback: the
+	 * model never asked the user.
+	 */
+	readonly confirmSkips: SkipToConfirm[];
 	readonly meta: { readonly source: "ai" } | FallbackMeta;
 };
 
@@ -121,6 +133,21 @@ export function createNegotiator(deps: AgentToolDeps) {
 	}
 
 	/**
+	 * The skill of a call the rules refused until the user confirms: only
+	 * skipStep refuses this way, for a goal skill (D28).
+	 */
+	function toConfirm(
+		input: unknown,
+		result: ToolResult,
+	): SkipToConfirm | undefined {
+		const parsed = changeInput.safeParse(input);
+		if (result.ok || result.kind !== "needs-confirmation") return undefined;
+		if (!parsed.success) return undefined;
+		const { skillId } = parsed.data;
+		return { skillId, skillName: skillName(graph, skillId) };
+	}
+
+	/**
 	 * Answers the user's message. The tools act only for this profile and
 	 * check every call (D28, D29). When the AI fails, the reply is the
 	 * fallback; changes still lists what tools did before the failure (D30).
@@ -133,6 +160,7 @@ export function createNegotiator(deps: AgentToolDeps) {
 			confirmedSkips: new Set(request.confirmedSkips),
 		};
 		const changes: AgentChange[] = [];
+		const toConfirmBySkill = new Map<number, SkipToConfirm>();
 		const llmTools: LlmTool[] = tools.map((t) => ({
 			name: t.name,
 			description: t.description,
@@ -141,6 +169,13 @@ export function createNegotiator(deps: AgentToolDeps) {
 				const result: ToolResult = await t.run(input, session);
 				const change = result.ok ? toChange(t.name, input) : undefined;
 				if (change !== undefined) changes.push(change);
+				// A skill out of the goal needs no confirming: it is gone, or a
+				// prerequisite, which skips at once.
+				if (change?.tool === "removeSkillFromGoal") {
+					toConfirmBySkill.delete(change.skillId);
+				}
+				const skip = toConfirm(input, result);
+				if (skip !== undefined) toConfirmBySkill.set(skip.skillId, skip);
 				return result;
 			},
 		}));
@@ -157,15 +192,25 @@ export function createNegotiator(deps: AgentToolDeps) {
 		});
 		const reply = result.ok ? replySchema.safeParse(result.value) : undefined;
 		if (reply === undefined || !reply.success) {
-			return { reply: fallbackReply, changes, meta: fallbackMeta };
+			return {
+				reply: fallbackReply,
+				changes,
+				confirmSkips: [],
+				meta: fallbackMeta,
+			};
 		}
-		return { reply: reply.data, changes, meta: { source: "ai" } };
+		return {
+			reply: reply.data,
+			changes,
+			confirmSkips: [...toConfirmBySkill.values()],
+			meta: { source: "ai" },
+		};
 	};
 }
 
-/** The last maxHistory turns, starting with the user's, as the model expects. */
+/** The last maxChatHistory turns, starting with the user's, as the model expects. */
 function chatHistory(history: readonly ChatTurn[]): ChatTurn[] {
-	const recent = history.slice(-maxHistory);
+	const recent = history.slice(-maxChatHistory);
 	const firstUser = recent.findIndex((turn) => turn.role === "user");
 	return firstUser === -1 ? [] : recent.slice(firstUser);
 }

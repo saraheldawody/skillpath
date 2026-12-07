@@ -11,6 +11,7 @@ import type { SavedPath } from "../domain/path.js";
 import {
 	type EditResult,
 	moveStep,
+	type Refusal,
 	skillName,
 	skipStep,
 } from "../domain/path-edits.js";
@@ -23,10 +24,18 @@ import { createPlanner } from "../planner.js";
 // Zod and calls the same domain functions as the screen's buttons (D28), so
 // the agent can do nothing a button would refuse.
 
-/** What a tool gives back to the agent: its result, or why it refused. */
+/**
+ * What a tool gives back to the agent: its result, or why it refused. A
+ * refusal by a path rule also has the rule's kind (D28), as the buttons' 409
+ * does, so code can tell a skip that waits for the user's confirmation.
+ */
 export type ToolResult =
 	| ({ readonly ok: true } & Readonly<Record<string, unknown>>)
-	| { readonly ok: false; readonly reason: string };
+	| {
+			readonly ok: false;
+			readonly reason: string;
+			readonly kind?: Refusal["kind"];
+	  };
 
 /** Whom the tools act for. It comes from the request, never from the model (D29). */
 export type AgentSession = {
@@ -173,7 +182,9 @@ export function createAgentTools({
 		if (step === undefined)
 			return refuse(`${name(skillId)} is not in the path`);
 		const edited = edit(path, step.position);
-		if (!edited.ok) return refuse(edited.reason);
+		if (!edited.ok) {
+			return { ok: false, kind: edited.kind, reason: edited.reason };
+		}
 		const saved = save(db, edited.path);
 		return saved === undefined
 			? refuse("the path no longer exists")

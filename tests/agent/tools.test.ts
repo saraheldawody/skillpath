@@ -272,6 +272,7 @@ describe("moveStep", () => {
 
 		expect(result).toEqual({
 			ok: false,
+			kind: "breaks-order",
 			reason: "Kubernetes needs DevOps and Docker first",
 		});
 		expect(saved()).toEqual(before);
@@ -300,6 +301,7 @@ describe("skipStep", () => {
 
 		expect(asked).toEqual({
 			ok: false,
+			kind: "needs-confirmation",
 			reason: "Linux is a goal skill: skip it only after the user confirms",
 		});
 		expect(otherConfirmed.ok).toBe(false);
@@ -336,7 +338,7 @@ describe("skipStep", () => {
 });
 
 describe("the tools and the screen's buttons share their rules (D28)", () => {
-	it("gives the same reasons as the routes for a refused move and skip", async () => {
+	it("gives the same reasons and kinds as the routes for a refused move and skip", async () => {
 		const { db, llm, run, saved } = await setup();
 		const app = buildApp({ db, dataset, llm });
 		const pathId = saved()?.id;
@@ -355,11 +357,13 @@ describe("the tools and the screen's buttons share their rules (D28)", () => {
 		expect(routeMove.statusCode).toBe(409);
 		expect(await run("moveStep", { skillId: 88, toPosition: 2 })).toEqual({
 			ok: false,
+			kind: routeMove.json().kind,
 			reason: routeMove.json().message,
 		});
 		expect(routeSkip.statusCode).toBe(409);
 		expect(await run("skipStep", { skillId: 204 })).toEqual({
 			ok: false,
+			kind: routeSkip.json().kind,
 			reason: routeSkip.json().message,
 		});
 	});

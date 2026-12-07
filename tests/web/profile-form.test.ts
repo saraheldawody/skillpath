@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	chatMessageFromFields,
 	gapSkillFromFields,
 	goalFromFields,
 	newProfileFromFields,
@@ -299,6 +300,36 @@ describe("gapSkillFromFields", () => {
 		expect(gapSkillFromFields(fields, catalog)).toMatchObject({
 			ok: false,
 			message: expect.stringMatching(/^target level: /),
+		});
+	});
+});
+
+describe("chatMessageFromFields (D30)", () => {
+	it("gives the message, without the spaces around it", () => {
+		expect(chatMessageFromFields(form(["message", "  Why Docker?\n"]))).toEqual(
+			{
+				ok: true,
+				value: "Why Docker?",
+			},
+		);
+	});
+
+	it("asks for a message when the box is empty", () => {
+		for (const fields of [form(["message", " \n "]), form()]) {
+			expect(chatMessageFromFields(fields)).toEqual({
+				ok: false,
+				message: "write a message to the coach first",
+			});
+		}
+	});
+
+	it("takes 2000 characters, as the server does, and refuses more", () => {
+		expect(chatMessageFromFields(form(["message", "a".repeat(2000)])).ok).toBe(
+			true,
+		);
+		expect(chatMessageFromFields(form(["message", "a".repeat(2001)]))).toEqual({
+			ok: false,
+			message: "a message can have at most 2000 characters",
 		});
 	});
 });

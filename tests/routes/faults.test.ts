@@ -108,6 +108,7 @@ async function expectFallbacksEverywhere(
 	expect(talked.json()).toEqual({
 		reply: fallbackReply,
 		changes: [],
+		confirmSkips: [],
 		meta: { source: "fallback", note: "AI coach not available right now" },
 	});
 	const after = await send(

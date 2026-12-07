@@ -97,3 +97,55 @@ export const conflictSchema = z.strictObject({
 	message: z.string(),
 	kind: z.enum(["breaks-order", "needs-confirmation"]),
 });
+
+/** Earlier turns sent with a chat message (D30). */
+export const maxChatHistory = 6;
+/** The longest chat message or reply, in characters; a project goal's limit too. */
+export const maxChatText = 2000;
+
+/** A message to the coach, with the last turns of the chat (D30, D32). */
+export const agentMessageSchema = z.strictObject({
+	message: z.string().trim().min(1).max(maxChatText),
+	/** The last turns of the chat, oldest first. */
+	history: z
+		.array(
+			z.strictObject({
+				role: z.enum(["user", "assistant"]),
+				text: z.string().trim().min(1).max(maxChatText),
+			}),
+		)
+		.max(maxChatHistory)
+		.default([]),
+	/** Goal skills, by id, the user confirmed skipping with the screen's button (D28). */
+	confirmedSkips: z.array(field.skillId).max(20).default([]),
+});
+
+export type AgentMessage = z.input<typeof agentMessageSchema>;
+
+/** The coach's answer (D30). */
+export const agentAnswerSchema = z.strictObject({
+	reply: z.string().min(1),
+	/** What the agent changed: only tools that returned ok: true. */
+	changes: z.array(
+		z.strictObject({
+			tool: z.enum([
+				"moveStep",
+				"skipStep",
+				"addSkillToGoal",
+				"removeSkillFromGoal",
+			]),
+			skillId: field.skillId,
+			skillName: z.string(),
+			summary: z.string(),
+		}),
+	),
+	/**
+	 * Goal skills the agent tried to skip and the rules refused until the
+	 * user confirms (D28): the page offers a "Yes, skip" button for each.
+	 */
+	confirmSkips: z.array(diffItem),
+	meta: aiMetaSchema,
+});
+
+export type AgentAnswer = z.infer<typeof agentAnswerSchema>;
+export type AgentChange = AgentAnswer["changes"][number];

@@ -3,39 +3,52 @@ import { z } from "zod";
 import { conflictSchema } from "../../src/api/schemas.js";
 import { buildApp } from "../../src/app.js";
 import { openDatabase } from "../../src/db/client.js";
+import type { NewProfile } from "../../src/domain/profile.js";
 import { createFakeClient } from "../../src/llm/fake-client.js";
 import { loadDataset } from "../../src/load-data.js";
 import { createApi, type FetchLike } from "../../src/web/api.js";
+import {
+	type CoachTurn,
+	confirmSkipMessage,
+	historyFor,
+} from "../../src/web/coach-view.js";
 
 // The page's API client against the real routes, through inject: the URLs,
 // methods and bodies it sends are the ones the server takes, and every
 // answer passes the client's schemas (D32).
 
-const app = buildApp({
-	db: openDatabase(":memory:"),
-	dataset: loadDataset(),
-	llm: createFakeClient({ error: { kind: "disabled" } }),
-});
+const dataset = loadDataset();
+const apps: ReturnType<typeof buildApp>[] = [];
 
-afterAll(() => app.close());
+afterAll(() => Promise.all(apps.map((app) => app.close())));
 
 const method = z.enum(["GET", "POST", "PUT", "DELETE"]);
 
-const viaInject: FetchLike = async (url, init) => {
-	const res = await app.inject({
-		method: method.parse(init.method),
-		url,
-		...(init.headers === undefined ? {} : { headers: init.headers }),
-		...(init.body === undefined ? {} : { payload: init.body }),
+/** The page's client on an app whose model gives these replies, in order. */
+function clientFor(...replies: Parameters<typeof createFakeClient>) {
+	const app = buildApp({
+		db: openDatabase(":memory:"),
+		dataset,
+		llm: createFakeClient(...replies),
 	});
-	return {
-		status: res.statusCode,
-		ok: res.statusCode >= 200 && res.statusCode < 300,
-		json: async () => res.json(),
+	apps.push(app);
+	const viaInject: FetchLike = async (url, init) => {
+		const res = await app.inject({
+			method: method.parse(init.method),
+			url,
+			...(init.headers === undefined ? {} : { headers: init.headers }),
+			...(init.body === undefined ? {} : { payload: init.body }),
+		});
+		return {
+			status: res.statusCode,
+			ok: res.statusCode >= 200 && res.statusCode < 300,
+			json: async () => res.json(),
+		};
 	};
-};
+	return createApi(viaInject);
+}
 
-const api = createApi(viaInject);
+const api = clientFor({ error: { kind: "disabled" } });
 
 /** The value of a result that must be ok. */
 function value<T>(
@@ -126,6 +139,97 @@ describe("the page's API client against the app (D32)", () => {
 		expect(value(await api.catalog()).skills).toContainEqual({
 			id: 13,
 			name: "Docker",
+		});
+	});
+});
+
+describe("the page's coach chat against the app (D32)", () => {
+	const newProfile: NewProfile = {
+		name: "Sam",
+		yearsOfExperience: 2,
+		weeklyHours: 10,
+		skills: [],
+		goal: { kind: "stack", skillIds: [13, 88] },
+	};
+
+	it("asks to confirm a goal skip, then skips it with the button's message", async () => {
+		// Two answers from the coach; a profile with no skills gets no AI tips.
+		const coach = clientFor(
+			{
+				agent: {
+					calls: [{ tool: "skipStep", input: { skillId: 13 } }],
+					reply: "Docker is in your goal: press the button if you are sure.",
+				},
+			},
+			{
+				agent: {
+					calls: [{ tool: "skipStep", input: { skillId: 13 } }],
+					reply: "Docker is skipped.",
+				},
+			},
+		);
+		const profile = value(await coach.createProfile(newProfile));
+		value(await coach.buildPath(profile.id));
+		const turns: CoachTurn[] = [];
+
+		const asked = value(
+			await coach.talk(profile.id, { message: "Skip Docker.", history: [] }),
+		);
+		turns.push({ role: "user", text: "Skip Docker." });
+		turns.push({ role: "assistant", answer: asked });
+		const confirmed = value(
+			await coach.talk(profile.id, {
+				message: confirmSkipMessage("Docker"),
+				history: historyFor(turns),
+				confirmedSkips: [13],
+			}),
+		);
+
+		expect(asked).toMatchObject({
+			changes: [],
+			confirmSkips: [{ skillId: 13, skillName: "Docker" }],
+			meta: { source: "ai" },
+		});
+		expect(confirmed).toMatchObject({
+			changes: [{ summary: "Skipped Docker" }],
+			confirmSkips: [],
+		});
+		expect(names(value(await coach.getPath(profile.id)).steps)).toContain(
+			"Docker:skipped",
+		);
+	});
+
+	it("gets the fallback with AI off, and the server takes the history the page sends", async () => {
+		const profile = value(await api.createProfile(newProfile));
+		value(await api.buildPath(profile.id));
+		const long = "a".repeat(2000);
+		const turns: CoachTurn[] = Array.from({ length: 8 }, (_, i) =>
+			i % 2 === 0
+				? { role: "user", text: long }
+				: {
+						role: "assistant",
+						answer: {
+							reply: long,
+							changes: [],
+							confirmSkips: [],
+							meta: { source: "ai" },
+						},
+					},
+		);
+
+		const answer = await api.talk(profile.id, {
+			message: long,
+			history: historyFor(turns),
+		});
+
+		expect(answer).toEqual({
+			ok: true,
+			value: {
+				reply: expect.stringContaining("not available"),
+				changes: [],
+				confirmSkips: [],
+				meta: { source: "fallback", note: "AI coach not available right now" },
+			},
 		});
 	});
 });

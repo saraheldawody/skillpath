@@ -77,10 +77,12 @@ describe("POST /profiles/:id/agent (D30)", () => {
 					summary: "Skipped DevOps",
 				},
 			],
+			confirmSkips: [],
 			meta: { source: "ai" },
 		});
 		expect(llm.toolCalls[1]?.output).toEqual({
 			ok: false,
+			kind: "breaks-order",
 			reason: "Kubernetes needs DevOps and Docker first",
 		});
 		expect(await steps()).toEqual([
@@ -89,6 +91,24 @@ describe("POST /profiles/:id/agent (D30)", () => {
 			"Kubernetes:todo",
 		]);
 		expect(llm.agentRequests[0]?.messages).toHaveLength(3);
+	});
+
+	it("lists a goal skip the rules refused, for the page's button (D32)", async () => {
+		const { talk, steps } = await start({
+			agent: {
+				calls: [{ tool: "skipStep", input: { skillId: 13 } }],
+				reply: "Docker is in your goal: press the button to confirm.",
+			},
+		});
+
+		const res = await talk({ message: "Skip Docker." });
+
+		expect(res.statusCode).toBe(200);
+		expect(res.json()).toMatchObject({
+			changes: [],
+			confirmSkips: [{ skillId: 13, skillName: "Docker" }],
+		});
+		expect(await steps()).toContain("Docker:todo");
 	});
 
 	it("passes the skips confirmed with the button to the tools", async () => {
@@ -117,6 +137,7 @@ describe("POST /profiles/:id/agent (D30)", () => {
 		expect(res.json()).toEqual({
 			reply: fallbackReply,
 			changes: [],
+			confirmSkips: [],
 			meta: { source: "fallback", note: "AI coach not available right now" },
 		});
 		expect(await steps()).toEqual([
