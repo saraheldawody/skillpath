@@ -349,6 +349,18 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (b) for confirming, (a) for saving. The rules are pure functions in `src/domain` (`moveStep`, `skipStep`, `explainStep`, `checkGapChoice`) that the routes and the agent's tools both call. A move is refused when a step would come before one it needs, by the links that order the path (D9), whatever their status. Goal skills are goal and added steps, the line D21 draws. A refused button answers 409 with a `kind`; skip confirms with `{ "confirm": true }`, and a new move route takes `{ "to": n }`.
 - **Why:** with one set of rules the agent cannot do what a button refuses, or the other way round. A check the model can switch off is not a check: with (a) nothing proves the user said yes, and (c) ties the chat to the SDK's message format, which our page (D3) does not use. Saving in place matches done and skip (D25), and versions stay one per build or replan (D27). Trade-off: confirming takes a click, not a typed "yes"; a replan orders the path again, so moves do not carry over (statuses do, D26).
 - **Agent's role:** the agent listed the options and recommended (b) and (a); I chose them. Breaking each rule on purpose (31 changes) made a test fail. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:** `b7ef0d5`
+- **Looking back:**
+
+### D29. Agent tools: our own tool objects, scoped to one profile, steps named by skill id
+
+- **When:** day 4
+- **Area:** agent design
+- **Context:** the path negotiator (capability 5) changes the path through seven tools, from getProfile to removeSkillFromGoal. Each has a Zod input and calls the domain functions the buttons use (D28); a refused call returns `{ ok: false, reason }`, which the agent must explain.
+- **Options considered:** what a tool is: (a) our own object (name, description, Zod input, `run`) that the agent loop turns into an AI SDK tool; (b) an AI SDK `tool()`. How tools name a step: (a) by skill id; (b) by position, as the routes do (D25). What the gap tools do: (a) save the choice and replan (D26) in the same call; (b) only save it, with a seventh tool to replan.
+- **Choice:** (a) for all three. `run` parses the model's input with a strict schema and refuses bad input instead of throwing. The profile and the confirmed skips come from the request, never from the model. Build-and-save moved from the path routes to a planner both use. `getProfile` leaves out the user's name.
+- **Why:** the SDK stays behind `src/llm` (D13, D16), and tests call `run` directly. A skill id does not change when steps move, so the model cannot act on an old position. Replanning in the gap tools is what the screen does after a gap change (D26), and the agent gets the diff to explain. Trade-off: a small adapter in the agent loop, and a gap tool waits for the tips AI, which falls back to the path as built.
+- **Agent's role:** the agent listed the options and recommended (a) for all three; I chose them. Breaking each tool rule on purpose made a test fail, after one test was added: nothing checked that the reading tools refuse a profile id. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:**
 - **Looking back:**
 

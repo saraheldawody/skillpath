@@ -1,23 +1,19 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
-import { getLatestPath, savePath } from "../db/paths.js";
+import { getLatestPath } from "../db/paths.js";
 import { getProfile } from "../db/profiles.js";
 import type { Dataset } from "../domain/data.js";
 import * as field from "../domain/fields.js";
-import { computeGap } from "../domain/gap.js";
 import { buildGraph, type SkillGraph } from "../domain/graph.js";
 import {
-	buildPath,
 	type SavedPath,
 	savedPathSchema,
 	stepStatusSchema,
 } from "../domain/path.js";
-import { applyPathTips } from "../domain/path-tips.js";
 import type { Profile } from "../domain/profile.js";
-import { carryProgress } from "../domain/replan.js";
 import type { LlmClient } from "../llm/client.js";
-import { suggestPathTips } from "../llm/path-tips.js";
+import { createPlanner } from "../planner.js";
 import {
 	notFound,
 	notFoundSchema,
@@ -64,49 +60,17 @@ export const pathRoutes: FastifyPluginAsyncZod<PathRoutesOptions> = async (
 	{ db, dataset, llm },
 ) => {
 	const graph = buildGraph(dataset.skills);
-	const gapData = { graph, roles: dataset.roles };
-	const pathData = {
-		graph,
-		prereqs: dataset.prereqs,
-		estimates: dataset.estimates,
-	};
+	const plan = createPlanner({ db, dataset, llm });
 
-	/**
-	 * Builds the profile's path, carries the work done on `previous` over to
-	 * it (D26), asks the AI for tips on the steps still to do (D21), and saves
-	 * it as the profile's next version (D27). Undefined if the profile is gone.
-	 */
+	/** Plans and saves the path (D26, D27): undefined if the profile is gone, a 500 for bad data files. */
 	async function planAndSave(
 		profile: Profile,
 		previous: SavedPath | undefined,
 	) {
-		const result = buildPath(
-			computeGap(profile, gapData),
-			pathData,
-			profile.weeklyHours,
-		);
-		if (!result.ok) throw serverError(result.error);
-		const { steps, diff } = carryProgress(
-			previous?.steps ?? [],
-			result.path.steps,
-			pathData,
-		);
-
-		// The AI suggests changes per step; checkPathTips decides (D21).
-		const { changes, meta } = await suggestPathTips(
-			steps.filter((step) => step.status === "todo"),
-			profile.skills,
-			{ llm, graph },
-		);
-		const saved = savePath(db, profile.id, {
-			goal: profile.goal,
-			weeklyHours: profile.weeklyHours,
-			path: applyPathTips(steps, changes, profile.weeklyHours),
-			...(meta === undefined ? {} : { meta }),
-		});
-		return saved === undefined
-			? undefined
-			: { path: withNames(saved, graph), diff };
+		const planned = await plan(profile, previous);
+		if (planned === undefined) return undefined;
+		if (!planned.ok) throw serverError(planned.error);
+		return { path: withNames(planned.path, graph), diff: planned.diff };
 	}
 
 	/** Builds the path from scratch: a new version, every step todo. */
