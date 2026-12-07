@@ -304,6 +304,18 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Commits:** `3be96cd`
 - **Looking back:**
 
+### D25. Progress: any order, counted in hours, steps named by position
+
+- **When:** day 4
+- **Area:** algorithm
+- **Context:** steps of a saved path can be marked done or skipped (`POST /paths/:id/steps/:stepId/done` and `/skip`), and `GET /paths/:id/next` gives the next step and a summary: percent done, hours left, weeks left. The next step is the first todo step whose earlier steps are all done or skipped. A saved path is in prerequisite order (D9) and keeps it, so that is simply the first todo step, and no prerequisite data is needed. Open: whether steps can be marked out of order, what a second mark does, what percent done counts, and what names a step.
+- **Options considered:** order: (a) any step at any time, (b) only the next step can be done, any step skipped, (c) done only when its real prerequisites are done or skipped, using the graph. Second mark: (a) a repeat answers 200, and done and skipped can switch, (b) 409 for any step that is not todo. Percent: (a) done hours out of the hours not skipped, (b) number of steps, (c) hours, with skipped steps counted as done. Step id: (a) its position, (b) its skill id, (c) the database row id.
+- **Choice:** (a) for all four, with no undo back to todo yet. Hours left are the todo hours; weeks left use the weekly hours saved with the path, rounded up; percent is rounded down, so 100% means nothing is left.
+- **Why:** the user knows what they learned, and the next step still follows the order: with Kubernetes done first, DevOps and Docker stay next until they are done or skipped. (c) would tie the progress functions to the graph instead of the path alone. Hours weigh a 45-hour step above a 16-hour one, and leaving skipped steps out keeps a path the AI trimmed at 0% before any work. The position is in every step already and is what the screen shows. Trade-off: a step can be marked done while its prerequisites are still todo.
+- **Agent's role:** the agent pointed out that "first todo" already meets the prerequisite rule, listed the options and recommended (a) for all four; I chose the recommendations. A test walks a whole role path and checks that no step is next before every prerequisite skill in the path is done or skipped. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 
 Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.

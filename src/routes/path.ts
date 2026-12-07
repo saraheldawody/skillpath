@@ -20,13 +20,13 @@ import {
 export type PathRoutesOptions = { db: Db; dataset: Dataset; llm: LlmClient };
 
 /** A saved path as the API sends it: each step also has the skill's name. */
-const pathResponseSchema = savedPathSchema.extend({
+export const pathResponseSchema = savedPathSchema.extend({
 	steps: z.array(
 		savedPathSchema.shape.steps.element.extend({ skillName: z.string() }),
 	),
 });
 
-function withNames(path: SavedPath, graph: SkillGraph) {
+export function withNames(path: SavedPath, graph: SkillGraph) {
 	return {
 		...path,
 		steps: path.steps.map((step) => ({

@@ -1,7 +1,13 @@
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type Db, openDatabase } from "../../src/db/client.js";
-import { getLatestPath, type PathPlan, savePath } from "../../src/db/paths.js";
+import {
+	getLatestPath,
+	getPath,
+	type PathPlan,
+	savePath,
+	saveStepStatuses,
+} from "../../src/db/paths.js";
 import { createProfile, setGoal } from "../../src/db/profiles.js";
 import { pathSteps, paths } from "../../src/db/schema.js";
 
@@ -271,5 +277,59 @@ describe("getLatestPath", () => {
 		savePath(db, other, plan);
 
 		expect(getLatestPath(db, profileId)).toBeUndefined();
+	});
+});
+
+describe("getPath", () => {
+	it("returns the path with this id, also an older one", () => {
+		const first = savePath(db, profileId, plan);
+		savePath(db, profileId, plan);
+
+		expect(getPath(db, first?.id ?? "")).toEqual(first);
+	});
+
+	it("returns undefined for an id no path has", () => {
+		expect(getPath(db, missingId)).toBeUndefined();
+	});
+});
+
+describe("saveStepStatuses (D25)", () => {
+	it("stores every step's status and returns the path as stored", () => {
+		const saved = savePath(db, profileId, plan);
+		if (saved === undefined) throw new Error("not saved");
+		const statuses = ["done", "todo", "skipped"] as const;
+
+		const stored = saveStepStatuses(db, {
+			id: saved.id,
+			steps: saved.steps.map((step, i) => ({
+				...step,
+				status: statuses[i] ?? "todo",
+			})),
+		});
+
+		expect(stored?.steps.map((s) => s.status)).toEqual(statuses);
+		expect(getPath(db, saved.id)).toEqual(stored);
+		expect(stored).toEqual({
+			...saved,
+			steps: saved.steps.map((step, i) => ({ ...step, status: statuses[i] })),
+		});
+	});
+
+	it("leaves other paths as they are", () => {
+		const first = savePath(db, profileId, plan);
+		const second = savePath(db, profileId, plan);
+		if (first === undefined || second === undefined)
+			throw new Error("not saved");
+
+		saveStepStatuses(db, {
+			id: first.id,
+			steps: first.steps.map((step) => ({ ...step, status: "done" })),
+		});
+
+		expect(getPath(db, second.id)).toEqual(second);
+	});
+
+	it("returns undefined for a path that does not exist", () => {
+		expect(saveStepStatuses(db, { id: missingId, steps: [] })).toBeUndefined();
 	});
 });

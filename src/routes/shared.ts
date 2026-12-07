@@ -5,18 +5,22 @@ export const profileId = z.uuid().toLowerCase();
 
 export const profileParams = z.strictObject({ id: profileId });
 
+/** Path ids are UUIDs too, and compare the same way. */
+export const pathId = z.uuid().toLowerCase();
+
 export const notFoundSchema = z.strictObject({
 	statusCode: z.literal(404),
 	error: z.literal("Not Found"),
 	message: z.string(),
 });
 
+/** A 404 body with this message. */
+export function notFoundWith(message: string) {
+	return { statusCode: 404, error: "Not Found", message } as const;
+}
+
 export function notFound(id: string) {
-	return {
-		statusCode: 404,
-		error: "Not Found",
-		message: `profile ${id} does not exist`,
-	} as const;
+	return notFoundWith(`profile ${id} does not exist`);
 }
 
 /**

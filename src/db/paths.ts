@@ -1,4 +1,4 @@
-import { asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { AiMeta } from "../domain/ai-meta.js";
 import {
 	type Path,
@@ -15,7 +15,7 @@ import { pathSteps, paths, profiles } from "./schema.js";
 import { upgradeStoredGoal } from "./stored-goal.js";
 
 /** The database itself, or a transaction on it. */
-type Conn = Pick<Db, "select" | "insert">;
+type Conn = Pick<Db, "select" | "insert" | "update">;
 
 /** A step to save. Without a status it starts as "todo"; without a tip it has none. */
 export type PlanStep = PathStep & {
@@ -99,6 +99,35 @@ export function getLatestPath(
 		.limit(1)
 		.get();
 	return newest === undefined ? undefined : readPath(db, newest.id);
+}
+
+/** The path with this id, or undefined if there is none. */
+export function getPath(db: Db, pathId: string): SavedPath | undefined {
+	return readPath(db, pathId);
+}
+
+/**
+ * Stores the status of every step of the path, as progress changes it (D25),
+ * and returns the path as stored. Undefined if the path does not exist.
+ */
+export function saveStepStatuses(
+	db: Db,
+	path: Pick<SavedPath, "id" | "steps">,
+): SavedPath | undefined {
+	return db.transaction((tx) => {
+		for (const step of path.steps) {
+			tx.update(pathSteps)
+				.set({ status: step.status })
+				.where(
+					and(
+						eq(pathSteps.pathId, path.id),
+						eq(pathSteps.position, step.position),
+					),
+				)
+				.run();
+		}
+		return readPath(tx, path.id);
+	});
 }
 
 /** Rows to a SavedPath. Parsed with Zod, because the database cannot check the goal JSON. */
