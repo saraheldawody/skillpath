@@ -54,9 +54,25 @@ async function startWithPath() {
 			method: "POST",
 			url: `/paths/${id}/steps/${stepId}/${action}`,
 		});
+	const skip = (stepId: number, body: object) =>
+		app.inject({
+			method: "POST",
+			url: `/paths/${pathId}/steps/${stepId}/skip`,
+			body,
+		});
+	const move = (stepId: number, body: object, id = pathId) =>
+		app.inject({
+			method: "POST",
+			url: `/paths/${id}/steps/${stepId}/move`,
+			body,
+		});
 	const next = (id = pathId) =>
 		app.inject({ method: "GET", url: `/paths/${id}/next` });
-	return { app, profileId, pathId, mark, next };
+	const saved = async () =>
+		(await app.inject({ method: "GET", url: `/profiles/${profileId}/path` }))
+			.json<{ steps: Step[] }>()
+			.steps.map((s) => [s.position, s.skillName, s.status]);
+	return { app, profileId, pathId, mark, skip, move, next, saved };
 }
 
 const nextName = (body: Progress) => body.next?.skillName ?? null;
@@ -92,10 +108,10 @@ describe("POST /paths/:id/steps/:stepId/done and /skip (D25)", () => {
 	});
 
 	it("skips a step, which leaves the hours left and the percent", async () => {
-		const { mark } = await startWithPath();
+		const { mark, skip } = await startWithPath();
 		await mark("done", 1);
 
-		const res = await mark("skip", 2);
+		const res = await skip(2, { confirm: true });
 
 		expect(res.json().steps[1].status).toBe("skipped");
 		expect(res.json().summary).toEqual({
@@ -144,14 +160,123 @@ describe("POST /paths/:id/steps/:stepId/done and /skip (D25)", () => {
 	});
 });
 
+describe("POST /paths/:id/steps/:stepId/skip on a goal step (D28)", () => {
+	it("refuses without the user's confirmation, and leaves the step as it was", async () => {
+		const { mark, skip, saved } = await startWithPath();
+
+		const noBody = await mark("skip", 2);
+		const notConfirmed = await skip(2, { confirm: false });
+
+		expect(noBody.statusCode).toBe(409);
+		expect(noBody.json()).toEqual({
+			statusCode: 409,
+			error: "Conflict",
+			message: "Docker is a goal skill: skip it only after the user confirms",
+			kind: "needs-confirmation",
+		});
+		expect(notConfirmed.statusCode).toBe(409);
+		expect(await saved()).toEqual([
+			[1, "DevOps", "todo"],
+			[2, "Docker", "todo"],
+			[3, "Kubernetes", "todo"],
+		]);
+	});
+
+	it("skips it once the user confirms", async () => {
+		const { skip, saved } = await startWithPath();
+
+		const res = await skip(3, { confirm: true });
+
+		expect(res.statusCode).toBe(200);
+		expect((await saved())[2]).toEqual([3, "Kubernetes", "skipped"]);
+	});
+
+	it.each([{ confirm: "yes" }, { confirm: true, extra: 1 }])(
+		"returns 400 for the body %o",
+		async (body) => {
+			const { skip } = await startWithPath();
+
+			expect((await skip(2, body)).statusCode).toBe(400);
+		},
+	);
+});
+
+describe("POST /paths/:id/steps/:stepId/move (D28)", () => {
+	it("moves a step, keeps every status, and answers with the next step and summary", async () => {
+		const { mark, move, saved } = await startWithPath();
+		await mark("done", 1);
+
+		const res = await move(2, { to: 1 });
+
+		expect(res.statusCode).toBe(200);
+		expect(res.json().next).toMatchObject({ position: 1, skillName: "Docker" });
+		expect(res.json().summary).toEqual({
+			percentDone: 18,
+			hoursLeft: 69,
+			weeksLeft: 7,
+		});
+		expect(await saved()).toEqual([
+			[1, "Docker", "todo"],
+			[2, "DevOps", "done"],
+			[3, "Kubernetes", "todo"],
+		]);
+	});
+
+	it("refuses to put a step before a step it needs, or after one that needs it", async () => {
+		const { move, saved } = await startWithPath();
+
+		const earlier = await move(3, { to: 1 });
+		const later = await move(1, { to: 3 });
+
+		expect(earlier.statusCode).toBe(409);
+		expect(earlier.json()).toEqual({
+			statusCode: 409,
+			error: "Conflict",
+			message: "Kubernetes needs DevOps and Docker first",
+			kind: "breaks-order",
+		});
+		expect(later.json().message).toBe("Kubernetes needs DevOps first");
+		expect((await saved()).map(([, name]) => name)).toEqual([
+			"DevOps",
+			"Docker",
+			"Kubernetes",
+		]);
+	});
+
+	it("returns 400 for a place outside the path or a bad body", async () => {
+		const { move, pathId } = await startWithPath();
+
+		const outside = await move(1, { to: 4 });
+
+		expect(outside.statusCode).toBe(400);
+		expect(outside.json().message).toBe(
+			`path ${pathId} has steps 1 to 3, so a step cannot move to 4`,
+		);
+		expect((await move(1, { to: 0 })).statusCode).toBe(400);
+		expect((await move(1, { to: 1.5 })).statusCode).toBe(400);
+		expect((await move(1, {})).statusCode).toBe(400);
+	});
+
+	it("returns 404 for a path or a step that does not exist", async () => {
+		const { move, pathId } = await startWithPath();
+
+		const noPath = await move(1, { to: 2 }, missingId);
+		const noStep = await move(4, { to: 1 });
+
+		expect(noPath.json().message).toBe(`path ${missingId} does not exist`);
+		expect(noStep.statusCode).toBe(404);
+		expect(noStep.json().message).toBe(`path ${pathId} has no step 4`);
+	});
+});
+
 describe("GET /paths/:id/next", () => {
 	it("moves forward as steps are done or skipped, and gives null at the end", async () => {
-		const { mark, next } = await startWithPath();
+		const { mark, skip, next } = await startWithPath();
 
 		expect(nextName((await next()).json())).toBe("DevOps");
 		await mark("done", 1);
 		expect(nextName((await next()).json())).toBe("Docker");
-		await mark("skip", 2);
+		await skip(2, { confirm: true });
 		expect(nextName((await next()).json())).toBe("Kubernetes");
 		await mark("done", 3);
 

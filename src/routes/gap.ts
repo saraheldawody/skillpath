@@ -4,8 +4,8 @@ import type { Db } from "../db/client.js";
 import { getProfile, saveGapChoice } from "../db/profiles.js";
 import type { Dataset } from "../domain/data.js";
 import {
+	checkGapChoice,
 	computeGap,
-	currentLevels,
 	defaultTargetLevel,
 	gapItemSchema,
 } from "../domain/gap.js";
@@ -87,19 +87,10 @@ export const gapRoutes: FastifyPluginAsyncZod<GapRoutesOptions> = async (
 			const profile = getProfile(db, id);
 			if (profile === undefined) return reply.code(404).send(notFound(id));
 
-			const current = currentLevels(profile.skills, data.graph).get(skillId);
-			if (current !== undefined && current >= targetLevel) {
-				const name = data.graph.getSkill(skillId)?.name ?? `skill ${skillId}`;
-				throw badRequest(
-					`you already have ${name} at level ${current}, which meets target level ${targetLevel}`,
-				);
-			}
-
-			const saved = saveGapChoice(db, id, {
-				choice: "add",
-				skillId,
-				targetLevel,
-			});
+			const choice = { choice: "add", skillId, targetLevel } as const;
+			const checked = checkGapChoice(profile, choice, data.graph);
+			if (!checked.ok) throw badRequest(checked.reason);
+			const saved = saveGapChoice(db, id, choice);
 			if (saved === undefined) return reply.code(404).send(notFound(id));
 			return { items: computeGap(saved, data) };
 		},

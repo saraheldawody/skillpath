@@ -93,11 +93,14 @@ export type PathData = {
 	estimates: Estimates;
 };
 
+/** What the order rules need from the data files: parent links and prereq pairs. */
+export type OrderData = Pick<PathData, "graph" | "prereqs">;
+
 /** A step before its importance and unlocks are known. */
 type DraftStep = Omit<PlannedStep, "importance" | "unlocks">;
 
 /** For each step's skill id, the skill ids of the path steps that directly depend on it. */
-type Dependents = ReadonlyMap<number, ReadonlySet<number>>;
+export type Dependents = ReadonlyMap<number, ReadonlySet<number>>;
 
 /** Added to a step's own importance when the user wants the skill itself, not only as a prerequisite. */
 const wantedBonus = 5;
@@ -200,7 +203,7 @@ function toStep(item: GapItem, estimates: Estimates): DraftStep {
 }
 
 /** The skills that must come right after a skill: its children, and the after side of its prereq pairs. */
-function nextSkills(data: PathData): (skillId: number) => number[] {
+function nextSkills(data: OrderData): (skillId: number) => number[] {
 	const prereqsAfter = new Map<number, number[]>();
 	for (const p of data.prereqs) {
 		prereqsAfter.set(p.before, [
@@ -218,11 +221,11 @@ function nextSkills(data: PathData): (skillId: number) => number[] {
  * For each step, the nearest path steps along parent -> child links and prereq
  * pairs. The walk goes on through skills that are not in the path: with
  * Linux -> Docker -> Kubernetes and Docker already known, Kubernetes depends
- * directly on Linux.
+ * directly on Linux. Moving a step (D28) checks the same links.
  */
-function directDependents(
-	steps: readonly DraftStep[],
-	data: PathData,
+export function directDependents(
+	steps: readonly { readonly skillId: number }[],
+	data: OrderData,
 ): Dependents {
 	const next = nextSkills(data);
 	const inPath = new Set(steps.map((s) => s.skillId));
@@ -236,7 +239,7 @@ function directDependents(
  * The ids reachable from `from` along `next`, each once, so a cycle ends the
  * walk. It goes on past an id only when `walkPast` says so.
  */
-function reach(
+export function reach(
 	from: number,
 	next: (id: number) => Iterable<number>,
 	walkPast: (id: number) => boolean = () => true,

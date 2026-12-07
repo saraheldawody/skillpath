@@ -6,10 +6,12 @@ import {
 	getPath,
 	type PathPlan,
 	savePath,
+	saveStepOrder,
 	saveStepStatuses,
 } from "../../src/db/paths.js";
 import { createProfile, setGoal } from "../../src/db/profiles.js";
 import { pathSteps, paths } from "../../src/db/schema.js";
+import type { SavedPath } from "../../src/domain/path.js";
 
 const missingId = "0b6a3f1e-8c1d-4a52-9f3e-2b7c9d4e5f60";
 
@@ -353,5 +355,56 @@ describe("saveStepStatuses (D25)", () => {
 
 	it("returns undefined for a path that does not exist", () => {
 		expect(saveStepStatuses(db, { id: missingId, steps: [] })).toBeUndefined();
+	});
+});
+
+describe("saveStepOrder (D28)", () => {
+	/** The saved path with its steps at these positions, in step order. */
+	const reordered = (path: SavedPath, positions: number[]): SavedPath => ({
+		...path,
+		steps: path.steps.map((step, i) => ({
+			...step,
+			position: positions[i] ?? step.position,
+		})),
+	});
+
+	it("stores every step's new position, keeps the rest, and returns the path as stored", () => {
+		const saved = savePath(db, profileId, {
+			...plan,
+			path: {
+				...plan.path,
+				steps: plan.path.steps.map((step, i) =>
+					i === 0 ? { ...step, status: "done" } : step,
+				),
+			},
+		});
+		if (saved === undefined) throw new Error("not saved");
+
+		// Docker 1 -> 3, the prerequisite 2 -> 1, Kubernetes 3 -> 2.
+		const stored = saveStepOrder(db, reordered(saved, [3, 1, 2]));
+
+		expect(stored?.steps.map((s) => [s.position, s.skillId, s.status])).toEqual(
+			[
+				[1, 177, "todo"],
+				[2, 88, "todo"],
+				[3, 13, "done"],
+			],
+		);
+		expect(getPath(db, saved.id)).toEqual(stored);
+	});
+
+	it("leaves other paths as they are", () => {
+		const first = savePath(db, profileId, plan);
+		const second = savePath(db, profileId, plan);
+		if (first === undefined || second === undefined)
+			throw new Error("not saved");
+
+		saveStepOrder(db, reordered(first, [2, 3, 1]));
+
+		expect(getPath(db, second.id)).toEqual(second);
+	});
+
+	it("returns undefined for a path that does not exist", () => {
+		expect(saveStepOrder(db, { id: missingId, steps: [] })).toBeUndefined();
 	});
 });

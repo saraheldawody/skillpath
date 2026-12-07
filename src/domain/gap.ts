@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Role } from "./data.js";
 import * as field from "./fields.js";
 import type { SkillGraph } from "./graph.js";
-import type { Goal, Profile, ProfileSkill } from "./profile.js";
+import type { GapChoice, Goal, Profile, ProfileSkill } from "./profile.js";
 
 /** Target level when none is given: skills from a stack goal, and skills the user adds. */
 export const defaultTargetLevel = 3;
@@ -138,6 +138,32 @@ export function computeGap(
 }
 
 type Target = { skillId: number; targetLevel: number; reason: GapReason };
+
+/**
+ * Whether the user may make this gap choice, by hand or through the agent
+ * (D28): the skill must be in skills.json, and a skill added must be above
+ * the level the user already has.
+ */
+export function checkGapChoice(
+	profile: Pick<Profile, "skills">,
+	choice: GapChoice,
+	graph: SkillGraph,
+): { ok: true } | { ok: false; reason: string } {
+	const skill = graph.getSkill(choice.skillId);
+	if (skill === undefined) {
+		return { ok: false, reason: `skill ${choice.skillId} does not exist` };
+	}
+	if (choice.choice === "add") {
+		const current = currentLevels(profile.skills, graph).get(skill.id);
+		if (current !== undefined && current >= choice.targetLevel) {
+			return {
+				ok: false,
+				reason: `you already have ${skill.name} at level ${current}, which meets target level ${choice.targetLevel}`,
+			};
+		}
+	}
+	return { ok: true };
+}
 
 function roleSkills(roleId: string, roles: readonly Role[]): Role["skills"] {
 	const role = roles.find((r) => r.id === roleId);

@@ -1,51 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { computeGap } from "../../src/domain/gap.js";
-import { buildGraph } from "../../src/domain/graph.js";
-import { buildPath, type SavedPath } from "../../src/domain/path.js";
-import type { Goal } from "../../src/domain/profile.js";
+import type { SavedPath } from "../../src/domain/path.js";
 import {
 	markDone,
 	markSkipped,
 	nextStep,
 	summary,
 } from "../../src/domain/progress.js";
-import { loadDataset } from "../../src/load-data.js";
-
-const dataset = loadDataset();
-const graph = buildGraph(dataset.skills);
-
-/** A saved path built from the real data, every step todo. */
-function savedPathFor(goal: Goal): SavedPath {
-	const gap = computeGap(
-		{ skills: [], goal, gapChoices: [] },
-		{ graph, roles: dataset.roles },
-	);
-	const built = buildPath(
-		gap,
-		{ graph, prereqs: dataset.prereqs, estimates: dataset.estimates },
-		10,
-	);
-	if (!built.ok) throw new Error(built.error);
-	return {
-		id: "0b6a3f1e-8c1d-4a52-9f3e-2b7c9d4e5f60",
-		version: 1,
-		createdAt: "2026-12-07T10:00:00.000Z",
-		goal,
-		weeklyHours: 10,
-		totalHours: built.path.totalHours,
-		weeks: built.path.weeks,
-		steps: built.path.steps.map((step, i) => ({
-			skillId: step.skillId,
-			fromLevel: step.fromLevel,
-			toLevel: step.toLevel,
-			hours: step.hours,
-			reason: step.reason,
-			position: i + 1,
-			status: "todo",
-			tip: null,
-		})),
-	};
-}
+import { dataset, deepFreeze, graph, savedPathFor } from "./saved-path.js";
 
 // Kubernetes 88 (under DevOps) and Docker 13: DevOps 16 h, Docker 24 h,
 // Kubernetes 45 h. Kubernetes needs DevOps (its parent) and Docker (a prereq pair).
@@ -56,15 +17,6 @@ const names = (p: SavedPath) =>
 const statuses = (p: SavedPath | undefined) => p?.steps.map((s) => s.status);
 const nameOf = (step: { skillId: number } | undefined) =>
 	step === undefined ? undefined : graph.getSkill(step.skillId)?.name;
-
-/** Freezes every object and array in the value, so any change to it throws. */
-function deepFreeze<T>(value: T): T {
-	if (typeof value === "object" && value !== null) {
-		for (const inner of Object.values(value)) deepFreeze(inner);
-		Object.freeze(value);
-	}
-	return value;
-}
 
 /** Applies marks in order, failing if a position does not exist. */
 function apply(

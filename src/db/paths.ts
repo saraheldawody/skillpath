@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, max } from "drizzle-orm";
+import { and, asc, desc, eq, max, sql } from "drizzle-orm";
 import type { AiMeta } from "../domain/ai-meta.js";
 import {
 	type Path,
@@ -128,6 +128,42 @@ export function saveStepStatuses(
 					and(
 						eq(pathSteps.pathId, path.id),
 						eq(pathSteps.position, step.position),
+					),
+				)
+				.run();
+		}
+		return readPath(tx, path.id);
+	});
+}
+
+/**
+ * Stores the position of every step of the path after a move (D28), and
+ * returns the path as stored. Steps are matched by skill id, which is
+ * unique in a path. Undefined if the path does not exist.
+ */
+export function saveStepOrder(
+	db: Db,
+	path: Pick<SavedPath, "id" | "steps">,
+): SavedPath | undefined {
+	return db.transaction((tx) => {
+		// Every position moves past the highest one first, so no two steps
+		// share a position on the way (path_steps_path_position_unique).
+		const highest = tx
+			.select({ position: max(pathSteps.position) })
+			.from(pathSteps)
+			.where(eq(pathSteps.pathId, path.id))
+			.get();
+		tx.update(pathSteps)
+			.set({ position: sql`${pathSteps.position} + ${highest?.position ?? 0}` })
+			.where(eq(pathSteps.pathId, path.id))
+			.run();
+		for (const step of path.steps) {
+			tx.update(pathSteps)
+				.set({ position: step.position })
+				.where(
+					and(
+						eq(pathSteps.pathId, path.id),
+						eq(pathSteps.skillId, step.skillId),
 					),
 				)
 				.run();

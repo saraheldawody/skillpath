@@ -325,7 +325,7 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (a), through `POST /profiles/:id/path/replan`, which the screen calls after a goal or skills change. A done step stays done if it reached the new target; if the target went up, it starts at the level reached with only the hours left. Skipped steps come back as todo, and the new path's AI tips, asked only for steps still to do, decide again. The diff lists added, removed (with their old status), kept and kept done, each skill in one list. `POST /profiles/:id/path` still starts over.
 - **Why:** a replanned path comes from the same build as any path (D9, D11), so it always follows the order and prerequisite rules; (b) would need its own ordering and could leave a step before its prerequisite, and (c) throws work away. Starting where the done work ended neither claims a level not reached nor loses work. Skips depend on the goal: a prerequisite skipped for one goal can be a goal step for another, which the AI may never skip (D21). Trade-off: steps skipped by hand must be skipped again, and the screen must call replan after a change.
 - **Agent's role:** I set (a): rebuild, match by skill id, version and diff. The agent listed the open points with options and recommended the ones above; I chose them. It checked the real overlap of the two roles, so the Backend TS to DevOps test shows both a done step that stays done (Git) and one that continues from the level reached (Docker). TODO(Sarah): add how you steered the agent here, if you did.
-- **Commits:**
+- **Commits:** `ca279ce`
 - **Looking back:**
 
 ### D27. Paths get a stored version number
@@ -337,6 +337,18 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (a). Saving gives the next number in the same transaction, `GET /profiles/:id/path` returns the highest version, and a check keeps versions at 1 or more. The schema gives the column no default, so every insert must set it.
 - **Why:** the number belongs to the saved path, and the database guards it: two paths of one profile can never share a version. (b) needs no migration, but nothing guards the number and every read works it out again. Trade-off: one more migration.
 - **Agent's role:** the agent listed both options and recommended (a); I chose it. drizzle-kit again rebuilt `paths` for the migration, which would delete every path step (as found for D24). The agent wrote it by hand with ADD COLUMN, numbering the existing paths in an UPDATE, and extended the upgrade test to check the numbers. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:** `ca279ce`
+- **Looking back:**
+
+### D28. Path edits: one set of rules for the buttons and the agent; the user confirms goal skips
+
+- **When:** day 4
+- **Area:** agent design
+- **Context:** the agent will change the path through tools, and the screen's buttons make the same changes by hand. Given rules: a move must not put a skill before its prerequisite, and a goal skill is skipped only if the user confirms. Until now any step could be skipped (D25).
+- **Options considered:** how the user confirms a goal skip: (a) a `confirmed` field in the tool input, which the model sets once the user says yes; (b) the confirmation comes from the user's own request and code passes it on, so the model has no field to set; (c) the AI SDK's tool approval (`needsApproval`). How changes are saved: (a) in the current version; (b) as a new version each time.
+- **Choice:** (b) for confirming, (a) for saving. The rules are pure functions in `src/domain` (`moveStep`, `skipStep`, `explainStep`, `checkGapChoice`) that the routes and the agent's tools both call. A move is refused when a step would come before one it needs, by the links that order the path (D9), whatever their status. Goal skills are goal and added steps, the line D21 draws. A refused button answers 409 with a `kind`; skip confirms with `{ "confirm": true }`, and a new move route takes `{ "to": n }`.
+- **Why:** with one set of rules the agent cannot do what a button refuses, or the other way round. A check the model can switch off is not a check: with (a) nothing proves the user said yes, and (c) ties the chat to the SDK's message format, which our page (D3) does not use. Saving in place matches done and skip (D25), and versions stay one per build or replan (D27). Trade-off: confirming takes a click, not a typed "yes"; a replan orders the path again, so moves do not carry over (statuses do, D26).
+- **Agent's role:** the agent listed the options and recommended (b) and (a); I chose them. Breaking each rule on purpose (31 changes) made a test fail. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:**
 - **Looking back:**
 

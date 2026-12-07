@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Role, Skill } from "../../src/domain/data.js";
 import {
+	checkGapChoice,
 	computeGap,
 	currentLevels,
 	type GapItem,
@@ -353,6 +354,49 @@ describe("skills the user added or removed", () => {
 		const gap = gapFor({ gapChoices: [{ choice: "remove", skillId: 88 }] });
 
 		expect(gap).toEqual(gapFor({}));
+	});
+});
+
+describe("checkGapChoice (D28)", () => {
+	// Angular 5 gives TypeScript 4 and JavaScript 3.
+	const profile = { skills: [{ skillId: 181, level: 5 }] };
+
+	it("allows adding a skill above the level the user has, and removing any known skill", () => {
+		const choices = [
+			{ choice: "add", skillId: 26, targetLevel: 5 },
+			{ choice: "add", skillId: 13, targetLevel: 1 },
+			{ choice: "remove", skillId: 181 },
+		] as const;
+
+		for (const choice of choices) {
+			expect(checkGapChoice(profile, choice, graph)).toEqual({ ok: true });
+		}
+	});
+
+	it("refuses adding a skill the user already has at that level, also through a child skill", () => {
+		expect(
+			checkGapChoice(
+				profile,
+				{ choice: "add", skillId: 26, targetLevel: 4 },
+				graph,
+			),
+		).toEqual({
+			ok: false,
+			reason:
+				"you already have TypeScript at level 4, which meets target level 4",
+		});
+	});
+
+	it("refuses a skill that is not in the graph", () => {
+		for (const choice of [
+			{ choice: "add", skillId: 999, targetLevel: 3 },
+			{ choice: "remove", skillId: 999 },
+		] as const) {
+			expect(checkGapChoice(profile, choice, graph)).toEqual({
+				ok: false,
+				reason: "skill 999 does not exist",
+			});
+		}
 	});
 });
 
