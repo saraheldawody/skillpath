@@ -18,6 +18,7 @@ import { goalRoutes } from "./routes/goals.js";
 import { pathRoutes } from "./routes/path.js";
 import { profileRoutes } from "./routes/profiles.js";
 import { progressRoutes } from "./routes/progress.js";
+import { standupRoutes } from "./routes/standup.js";
 import { taskRoutes } from "./routes/tasks.js";
 
 /**
@@ -58,6 +59,7 @@ export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
 	app.register(pathRoutes, deps);
 	app.register(progressRoutes, deps);
 	app.register(taskRoutes, deps);
+	app.register(standupRoutes, deps);
 	app.register(goalRoutes, deps);
 	app.register(agentRoutes, deps);
 	app.register(catalogRoutes, {

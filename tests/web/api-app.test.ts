@@ -203,6 +203,27 @@ describe("the page's API client against the app (D32)", () => {
 		);
 	});
 
+	it("gets today's standup task from the next step (D38)", async () => {
+		const profile = value(
+			await api.createProfile({
+				name: "Sam",
+				yearsOfExperience: 2,
+				weeklyHours: 10,
+				skills: [],
+				goal: { kind: "stack", skillIds: [13] },
+			}),
+		);
+		value(await api.buildPath(profile.id));
+
+		expect(value(await api.standup(profile.id))).toMatchObject({
+			position: 1,
+			skillName: "Docker",
+			minutes: 20,
+			partOf: { id: "docker-run-official-image" },
+			meta: { source: "fallback" },
+		});
+	});
+
 	it("reads the catalog and the AI status", async () => {
 		expect(value(await api.status())).toBe("off");
 		expect(value(await api.catalog()).skills).toContainEqual({

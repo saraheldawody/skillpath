@@ -19,7 +19,9 @@ import {
 	pathResponseSchema,
 	type ReplannedPath,
 	replannedPathSchema,
+	type Standup,
 	type StepTasks,
+	standupSchema,
 	stepTasksSchema,
 } from "../api/schemas.js";
 import {
@@ -212,6 +214,9 @@ export function createApi(fetchFn: FetchLike) {
 				stepTasksSchema,
 				{ done },
 			),
+		/** "I have 20 minutes": today's task from the next step; nothing is saved (D38). */
+		standup: (id: string): Promise<ApiResult<Standup>> =>
+			call("POST", `${profileUrl(id)}/standup`, standupSchema),
 		/** A message to the coach; it may change the path (D30). The server saves both (D36). */
 		talk: (
 			id: string,

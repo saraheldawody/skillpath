@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
-import type { Catalog, NamedPath, NamedStep } from "../../src/api/schemas.js";
+import type {
+	Catalog,
+	NamedPath,
+	NamedStep,
+	Standup,
+} from "../../src/api/schemas.js";
 import {
 	diffView,
 	gapView,
 	hoursNote,
 	pathView,
+	standupView,
 } from "../../src/web/path-view.js";
 
 const catalog: Catalog = {
@@ -252,6 +258,81 @@ describe("pathView (D32)", () => {
 		expect(view).toContain("there is nothing to learn");
 		expect(view).not.toContain("<table>");
 		expect(view).toContain('id="path-message"');
+	});
+});
+
+describe("standup mode in the Next step card (D38)", () => {
+	const card = (view: string) =>
+		view.slice(view.indexOf("<article"), view.indexOf("</article>"));
+	const dockerfile = {
+		id: "docker-write-dockerfile",
+		description:
+			"Write a Dockerfile for a small Node.js app and run it locally.",
+	};
+	const fromAi: Standup = {
+		position: 2,
+		skillName: "Docker",
+		minutes: 20,
+		task: "Write the FROM <and> COPY lines of a Dockerfile.",
+		partOf: dockerfile,
+		meta: { source: "ai" },
+	};
+
+	it("offers I have 20 minutes in the Next step card, and nowhere else", () => {
+		const view = pathView(path).text;
+
+		expect(buttons(card(view), "standup")).toEqual([
+			'<button type="button" class="quiet" data-action="standup">',
+		]);
+		expect(buttons(view, "standup")).toHaveLength(1);
+		expect(view).not.toContain('id="standup"');
+		const finished = {
+			...path,
+			steps: path.steps.map((s) => ({ ...s, status: "done" as const })),
+		};
+		expect(buttons(pathView(finished).text, "standup")).toEqual([]);
+	});
+
+	it("shows today's task in the card, with the task it is part of", () => {
+		expect(card(pathView(path, fromAi).text)).toContain(
+			'<p id="standup" tabindex="-1"><strong>Today, 20 minutes:</strong> Write the FROM &lt;and&gt; COPY lines of a Dockerfile.<br><small>Part of the task: Write a Dockerfile for a small Node.js app and run it locally.</small></p>',
+		);
+	});
+
+	it("hides today's task once its step is no longer the next one", () => {
+		expect(pathView(path, { ...fromAi, position: 3 }).text).not.toContain(
+			'id="standup"',
+		);
+	});
+
+	it("gives the task once, and why, when the AI was not used", () => {
+		const note =
+			"AI is not available right now, so today's task is your step's next task as it is.";
+
+		expect(
+			standupView({
+				...fromAi,
+				task: dockerfile.description,
+				meta: { source: "fallback", note },
+			}).text,
+		).toBe(
+			`<p id="standup" tabindex="-1"><strong>Today, 20 minutes:</strong> ${dockerfile.description}<br><small>${note.replaceAll("'", "&#39;")}</small></p>`,
+		);
+	});
+
+	it("has no Part of line for a step with no task to do, and takes the server's minutes", () => {
+		const view = standupView({
+			...fromAi,
+			minutes: 15,
+			task: "Read the official intro to Docker for 20 minutes.",
+			partOf: null,
+			meta: { source: "fallback", note: "AI is not available right now." },
+		}).text;
+
+		expect(view).toContain(
+			"<strong>Today, 15 minutes:</strong> Read the official intro to Docker for 20 minutes.",
+		);
+		expect(view).not.toContain("Part of");
 	});
 });
 

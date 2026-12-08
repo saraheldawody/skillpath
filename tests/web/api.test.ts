@@ -142,6 +142,23 @@ describe("createApi (D32)", () => {
 		);
 	});
 
+	it("asks for today's standup task and reads it (D38)", async () => {
+		const today = {
+			position: 2,
+			skillName: "Docker",
+			minutes: 20,
+			task: "Read the official intro to Docker for 20 minutes.",
+			partOf: null,
+			meta: { source: "fallback", note: "AI is not available right now." },
+		};
+		const { api, sent } = fakeFetch(200, today);
+
+		expect(await api.standup(profile.id)).toEqual({ ok: true, value: today });
+		expect(sent.map((s) => [`${s.init.method} ${s.url}`, s.init.body])).toEqual(
+			[[`POST /profiles/${profile.id}/standup`, undefined]],
+		);
+	});
+
 	it("sends a message to the coach and reads its answer", async () => {
 		const answer = {
 			reply: "Linux is in your goal: press the button to confirm.",

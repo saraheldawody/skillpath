@@ -5,6 +5,7 @@ import type {
 	GapItem,
 	NamedPath,
 	ReplanDiff,
+	Standup,
 	StepTasks,
 } from "../api/schemas.js";
 import { conflictSchema } from "../api/schemas.js";
@@ -73,6 +74,11 @@ type State = {
 	tab: Tab;
 	/** The step whose task popup is open, as the server last gave it (D37). */
 	tasks: StepTasks | undefined;
+	/**
+	 * Today's task from "I have 20 minutes" (D38), with the path it was asked
+	 * on. Any change to the path makes a new path, and the task hides.
+	 */
+	standup: { path: NamedPath; today: Standup } | undefined;
 };
 
 /** A message to show, or undefined when all went well. */
@@ -175,7 +181,12 @@ function openTab(state: State, wanted: Tab, focus = false): void {
 
 function renderPlan(state: State): void {
 	renderPart("gap", state.gap, (gap) => gapView(gap, state.catalog));
-	renderPart("path", state.path, pathView);
+	renderPart("path", state.path, (path) =>
+		pathView(
+			path,
+			state.standup?.path === path ? state.standup.today : undefined,
+		),
+	);
 	// The "What changed" box, in the Path tab, only after a replan (D26).
 	find("#diff", HTMLElement).hidden = state.diff === undefined;
 	renderPart("diff", state.diff, (diff) => diffView(diff.steps, diff.hours));
@@ -276,6 +287,7 @@ function newProfile(state: State): void {
 		diff: undefined,
 		chat: [],
 		olderChat: false,
+		standup: undefined,
 	});
 	renderProfile(state);
 	renderPlan(state);
@@ -492,6 +504,22 @@ async function checkTask(state: State, box: HTMLInputElement): Promise<void> {
 		?.focus();
 }
 
+/**
+ * "I have 20 minutes" (D38): today's task from the next step shows in its
+ * card, and the focus goes to it, as the button was drawn again.
+ */
+async function standup(state: State): Promise<void> {
+	const profile = state.profile;
+	const path = state.path;
+	if (profile === undefined || path === undefined) return;
+	const today = await api.standup(profile.id);
+	if (!today.ok) return say("path", today.message);
+	noteAi(state, today.value.meta);
+	state.standup = { path, today: today.value };
+	renderPlan(state);
+	document.querySelector<HTMLElement>("#standup")?.focus();
+}
+
 /** After the coach changed the path: the newest path and the gap, read again. */
 async function reloadPlan(state: State, id: string): Promise<Problem> {
 	const path = await api.getPath(id);
@@ -630,6 +658,7 @@ function listen(state: State): void {
 		"step-done": (el) => markStep(state, numberIn(el, "position"), "done"),
 		"step-skip": (el) => markStep(state, numberIn(el, "position"), "skip"),
 		"open-tasks": (el) => openTasks(state, numberIn(el, "position")),
+		standup: () => standup(state),
 		"confirm-skip": (el) => confirmSkip(state, numberIn(el, "skillId")),
 		"clear-chat": () => clearCoachChat(state),
 	};
@@ -756,6 +785,7 @@ async function start(): Promise<void> {
 		coachWaiting: false,
 		tab: "profile",
 		tasks: undefined,
+		standup: undefined,
 	};
 	const problem =
 		state.profile === undefined

@@ -134,6 +134,25 @@ export const stepTasksSchema = z.strictObject({
 export type StepTasks = z.infer<typeof stepTasksSchema>;
 export type StepTaskItem = StepTasks["tasks"][number];
 
+/**
+ * Today's task in standup mode (D38): a 20-minute piece of the next step's
+ * current task, or that task itself when the AI could not be used.
+ */
+export const standupSchema = z.strictObject({
+	/** The step it comes from: the next step to do. */
+	position: z.number().int().min(1),
+	skillName: z.string(),
+	minutes: z.number().int().positive(),
+	task: z.string().min(1),
+	/** The step's task today's task is part of; null when the step has none to do. */
+	partOf: z
+		.strictObject({ id: z.string(), description: z.string() })
+		.nullable(),
+	meta: aiMetaSchema,
+});
+
+export type Standup = z.infer<typeof standupSchema>;
+
 /** A task that needs a level the user has not reached yet (D37). */
 export const lockedTaskSchema = z.strictObject({
 	statusCode: z.literal(409),

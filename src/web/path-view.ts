@@ -4,6 +4,7 @@ import type {
 	NamedPath,
 	NamedStep,
 	ReplanDiff,
+	Standup,
 } from "../api/schemas.js";
 import { defaultTargetLevel, type GapReason } from "../domain/gap.js";
 import { nextStep, summary } from "../domain/progress.js";
@@ -74,18 +75,44 @@ const statusNames: Readonly<Record<NamedStep["status"], string>> = {
 	skipped: "skipped",
 };
 
-function nextCard(next: NamedStep | undefined): SafeHtml {
+/**
+ * Today's task in standup mode (D38), with the step's task it is part of
+ * when the AI split one, and why the AI was not used when it was not. The
+ * page moves the focus to it once it shows.
+ */
+export function standupView(today: Standup): SafeHtml {
+	const partOf =
+		today.partOf !== null &&
+		today.partOf.description !== today.task &&
+		html`<br><small>Part of the task: ${today.partOf.description}</small>`;
+	const note =
+		today.meta.source === "fallback" &&
+		html`<br><small>${today.meta.note}</small>`;
+	return html`<p id="standup" tabindex="-1"><strong>Today, ${today.minutes} minutes:</strong> ${today.task}${partOf}${note}</p>`;
+}
+
+/** The next step, with Done, Skip and "I have 20 minutes", and today's task for that step (D38). */
+function nextCard(
+	next: NamedStep | undefined,
+	today: Standup | undefined,
+): SafeHtml {
 	if (next === undefined) {
 		return html`<article><p><strong>You have finished this path:</strong> every step is done or skipped.</p></article>`;
 	}
 	return html`<article aria-label="Next step">
 	<p>Next step: <strong>${next.skillName}</strong>, level ${next.fromLevel} → ${next.toLevel}, ${next.hours} h${tipView(next)}</p>
 	${stepButtons(next)}
+	<button type="button" class="quiet" data-action="standup">I have 20 minutes</button>
+	${today?.position === next.position && standupView(today)}
 </article>`;
 }
 
-/** The path: a Next step card, the totals, and the numbered steps with their tasks, Done and Skip. */
-export function pathView(path: NamedPath): SafeHtml {
+/**
+ * The path: a Next step card, the totals, and the numbered steps with their
+ * tasks, Done and Skip. Today's task shows in the card only while its step
+ * is still the next one (D38).
+ */
+export function pathView(path: NamedPath, today?: Standup): SafeHtml {
 	if (path.steps.length === 0) {
 		return html`<p>Your skills already meet your goal: there is nothing to learn.</p>
 <p id="path-message" role="status"></p>`;
@@ -103,7 +130,7 @@ export function pathView(path: NamedPath): SafeHtml {
 	<td>${stepButtons(step)}</td>
 </tr>`,
 	);
-	return html`${nextCard(next)}
+	return html`${nextCard(next, today)}
 <p><strong>Total: ${plural(path.weeks, "week", "weeks")}</strong> (${path.totalHours} h at ${path.weeklyHours} h a week). ${progress.percentDone}% done, ${progress.hoursLeft} h left: about ${plural(progress.weeksLeft, "week", "weeks")}.</p>
 ${path.meta?.source === "fallback" && html`<p><small>${path.meta.note}</small></p>`}
 <table>
