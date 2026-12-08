@@ -9,7 +9,7 @@ export const defaultDataDir = fileURLToPath(
 );
 
 /**
- * Reads the four data files from disk and validates them. Call it once at
+ * Reads the five data files from disk and validates them. Call it once at
  * startup. Throws a DataError naming every file and problem it finds.
  */
 export function loadDataset(dataDir: string = defaultDataDir): Dataset {
@@ -36,6 +36,7 @@ export function loadDataset(dataDir: string = defaultDataDir): Dataset {
 		roles: read("roles.json"),
 		prereqs: read("prereqs.json"),
 		estimates: read("estimates.json"),
+		tasks: read("tasks.json"),
 	};
 	if (problems.length > 0) {
 		throw new DataError(problems);

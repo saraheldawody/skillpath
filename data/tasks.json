@@ -1,0 +1,28 @@
+[
+  { "id": "devops-map-release-steps", "skillId": 177, "skillName": "DevOps", "requiredLevel": 1, "unlocksLevel": 2, "description": "Write down every step it takes to get one of your apps from a commit to running in production, and mark which steps are manual." },
+  { "id": "devops-automate-tests-on-push", "skillId": 177, "skillName": "DevOps", "requiredLevel": 1, "unlocksLevel": 2, "description": "Set up a pipeline that runs your project's tests on every push and fails the build when a test fails." },
+  { "id": "devops-add-build-artifact", "skillId": 177, "skillName": "DevOps", "requiredLevel": 2, "unlocksLevel": 3, "description": "Extend the pipeline to build a versioned artifact (a package or an image) and keep it for each successful build." },
+  { "id": "devops-deploy-to-staging", "skillId": 177, "skillName": "DevOps", "requiredLevel": 2, "unlocksLevel": 3, "description": "Add a pipeline stage that deploys every build of the main branch to a staging environment without manual steps." },
+  { "id": "devops-add-health-check-alert", "skillId": 177, "skillName": "DevOps", "requiredLevel": 3, "unlocksLevel": 4, "description": "Add a health check endpoint to a service and an alert that fires when it fails for five minutes." },
+  { "id": "devops-write-rollback-runbook", "skillId": 177, "skillName": "DevOps", "requiredLevel": 3, "unlocksLevel": 4, "description": "Write a rollback runbook for one service, then follow it to roll back a staging release." },
+
+  { "id": "docker-run-official-image", "skillId": 13, "skillName": "Docker", "requiredLevel": 1, "unlocksLevel": 2, "description": "Run a database container from an official image, map its port, and connect to it from your machine." },
+  { "id": "docker-write-dockerfile", "skillId": 13, "skillName": "Docker", "requiredLevel": 1, "unlocksLevel": 2, "description": "Write a Dockerfile for a small Node.js app and run it locally." },
+  { "id": "docker-persist-with-volume", "skillId": 13, "skillName": "Docker", "requiredLevel": 2, "unlocksLevel": 3, "description": "Add a named volume to a database container and show that the data survives removing and recreating the container." },
+  { "id": "docker-compose-app-and-db", "skillId": 13, "skillName": "Docker", "requiredLevel": 2, "unlocksLevel": 3, "description": "Write a Compose file that starts your app and its database together, with the app reading its settings from environment variables." },
+  { "id": "docker-multi-stage-build", "skillId": 13, "skillName": "Docker", "requiredLevel": 3, "unlocksLevel": 4, "description": "Turn a Dockerfile into a multi-stage build and compare the image size before and after." },
+  { "id": "docker-scan-and-slim-image", "skillId": 13, "skillName": "Docker", "requiredLevel": 3, "unlocksLevel": 4, "description": "Scan one of your images for known vulnerabilities, then switch to a smaller base image and fix what you can." },
+
+  { "id": "kubernetes-start-local-cluster", "skillId": 88, "skillName": "Kubernetes", "requiredLevel": 1, "unlocksLevel": 2, "description": "Start a local cluster, list its nodes and system pods, and read the events of one pod." },
+  { "id": "kubernetes-deploy-and-expose", "skillId": 88, "skillName": "Kubernetes", "requiredLevel": 1, "unlocksLevel": 2, "description": "Deploy a container image with a Deployment and reach it through a Service from your machine." },
+  { "id": "kubernetes-configmap-and-secret", "skillId": 88, "skillName": "Kubernetes", "requiredLevel": 2, "unlocksLevel": 3, "description": "Move an app's settings into a ConfigMap and its password into a Secret, and mount both into the pod." },
+  { "id": "kubernetes-probes-and-limits", "skillId": 88, "skillName": "Kubernetes", "requiredLevel": 2, "unlocksLevel": 3, "description": "Add readiness and liveness probes and CPU and memory limits to a Deployment, then watch a failing probe restart the pod." },
+  { "id": "kubernetes-rolling-update-rollback", "skillId": 88, "skillName": "Kubernetes", "requiredLevel": 3, "unlocksLevel": 4, "description": "Roll out a new image version with a rolling update, then roll it back with one command." },
+  { "id": "kubernetes-write-helm-chart", "skillId": 88, "skillName": "Kubernetes", "requiredLevel": 3, "unlocksLevel": 4, "description": "Package an app's manifests as a Helm chart with values for two environments, and install it twice." },
+
+  { "id": "linux-navigate-and-permissions", "skillId": 204, "skillName": "Linux", "requiredLevel": 1, "unlocksLevel": 2, "description": "Create a folder tree from the shell, move files around, and change their owner and permissions." },
+  { "id": "linux-find-and-grep-logs", "skillId": 204, "skillName": "Linux", "requiredLevel": 1, "unlocksLevel": 2, "description": "Find the ten most frequent error lines in a log file using grep, sort and uniq." },
+  { "id": "linux-manage-service", "skillId": 204, "skillName": "Linux", "requiredLevel": 2, "unlocksLevel": 3, "description": "Run a small app as a systemd service that restarts on failure, and read its logs with journalctl." },
+  { "id": "linux-write-backup-script", "skillId": 204, "skillName": "Linux", "requiredLevel": 2, "unlocksLevel": 3, "description": "Write a shell script that backs up a folder to a dated archive and deletes archives older than seven days, then schedule it with cron." },
+  { "id": "linux-diagnose-busy-machine", "skillId": 204, "skillName": "Linux", "requiredLevel": 3, "unlocksLevel": 4, "description": "On a busy machine, find which process uses the most CPU, memory and disk, and write down how you found each." }
+]

@@ -5,7 +5,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DataError } from "../src/domain/data.js";
 import { defaultDataDir, loadDataset } from "../src/load-data.js";
 
-const files = ["skills.json", "roles.json", "prereqs.json", "estimates.json"];
+const files = [
+	"skills.json",
+	"roles.json",
+	"prereqs.json",
+	"estimates.json",
+	"tasks.json",
+];
 const tempDirs: string[] = [];
 
 /** Copies the real data files into a fresh temp folder that a test can break. */
@@ -43,6 +49,31 @@ describe("loadDataset", () => {
 		expect(dataset.roles).toHaveLength(8);
 		expect(dataset.prereqs).toHaveLength(21);
 		expect(dataset.estimates.defaultHoursPerLevel).toBe(8);
+		expect(dataset.tasks).toHaveLength(23);
+	});
+
+	it("gives each skill with tasks 3 to 6 of them, with no links", () => {
+		const dataset = loadDataset();
+		const counts = new Map<string, number>();
+		for (const task of dataset.tasks) {
+			counts.set(task.skillName, (counts.get(task.skillName) ?? 0) + 1);
+		}
+
+		for (const [skill, count] of counts) {
+			expect(count, skill).toBeGreaterThanOrEqual(3);
+			expect(count, skill).toBeLessThanOrEqual(6);
+		}
+		expect(
+			dataset.tasks.filter((t) => /https?:|www\./.test(t.description)),
+		).toEqual([]);
+	});
+
+	it("has tasks for every skill on the demo path", () => {
+		const names = new Set(loadDataset().tasks.map((t) => t.skillName));
+
+		expect([...names]).toEqual(
+			expect.arrayContaining(["DevOps", "Docker", "Kubernetes", "Linux"]),
+		);
 	});
 
 	it("names the file when one is missing", () => {
@@ -91,7 +122,7 @@ describe("loadDataset", () => {
 		expect(problems[1]).toMatch(/^prereqs\.json is not valid JSON: /);
 	});
 
-	it("names all four files when the folder does not exist", () => {
+	it("names all five files when the folder does not exist", () => {
 		const problems = problemsOf(join(copyOfDataDir(), "missing"));
 
 		expect(problems.map((p) => p.split(":")[0])).toEqual([
@@ -99,6 +130,7 @@ describe("loadDataset", () => {
 			"Could not read roles.json",
 			"Could not read prereqs.json",
 			"Could not read estimates.json",
+			"Could not read tasks.json",
 		]);
 	});
 
@@ -108,6 +140,27 @@ describe("loadDataset", () => {
 
 		expect(problemsOf(dir)).toEqual([
 			expect.stringMatching(/^skills\.json at \(top level\): /),
+		]);
+	});
+
+	it("rejects a broken tasks file with the task and the rule", () => {
+		const dir = copyOfDataDir();
+		writeFileSync(
+			join(dir, "tasks.json"),
+			JSON.stringify([
+				{
+					id: "docker-compose-basics",
+					skillId: 13,
+					skillName: "Docker",
+					requiredLevel: 3,
+					unlocksLevel: 3,
+					description: "Write a Compose file for an app and its database.",
+				},
+			]),
+		);
+
+		expect(problemsOf(dir)).toEqual([
+			'tasks.json: task "docker-compose-basics" has requiredLevel 3 and unlocksLevel 3, but unlocksLevel must be above requiredLevel',
 		]);
 	});
 

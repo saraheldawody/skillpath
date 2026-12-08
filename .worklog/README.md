@@ -12,7 +12,7 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 | Interface (API, CLI, UI, other) | API + simple web page |
 | Coding agent(s) and model(s) | Claude Code (VS Code extension), Claude Opus 5.5 |
 | LLM used in the agent feature | Anthropic Claude, through the Vercel AI SDK; default model `claude-opus-5-5`, changed with `LLM_MODEL` |
-| Extensions built, if any | |
+| Extensions built, if any | Tasks per skill |
 
 ## Decisions
 
@@ -446,6 +446,18 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Why:** with (c) there is one copy of the chat and the page cannot put words in the coach's mouth. (a) keeps two copies that can differ. (b) loses the chat in another browser and still trusts the page's history. Trade-off: a new table and migration, and the message route now reads and writes the database around the agent run.
 - **Agent's role:** the agent listed (a), (b) and (c) with smaller choices, and I took its recommendations. Breaking the new rules on purpose (32 changes) made a test fail each time, except one that changes nothing: the role check, as the answer check refuses any other role too. Changing a table's checks only in `schema.ts` broke no test, because the tests build the database from the migration SQL, so the agent broke them in the migration instead. In headless Chrome with AI off it checked that a reload brings the chat back, the note and the newest 50 turns past 50, the box at its newest turn after a reload, a tab switch and a new message, and Clear chat, confirmed and cancelled. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:** `a121f50`
+- **Looking back:**
+
+### D37. Tasks per skill drive level progress
+
+- **When:** day 5
+- **Area:** data / domain / interface
+- **Context:** steps were all-or-nothing; users need small, concrete actions and visible progress inside a skill.
+- **Options considered:** (a) a hand-written `tasks.json` with level ranges, progress stored per profile; (b) the LLM generates tasks on demand; (c) a simple checklist with no levels.
+- **Choice:** (a). Each task needs one level and unlocks a higher one, from 1 to 5. Its id starts with its skill's name in kebab-case. The data loader checks the file at startup like the other data files and names the task and the broken rule: an id that is not kebab-case or does not start with the skill's name, a name that does not match skills.json, a level range that does not go up, an id used twice. The first 23 tasks cover the skills on the demo path (DevOps, Docker, Kubernetes) and Linux.
+- **Why:** works with no LLM, the same every time, testable; level ranges let a user's level rise as tasks are finished; storing per profile keeps progress across replans. Trade-off: hand-written content only covers some skills; skills without tasks fall back to the manual Done button.
+- **Agent's role:** I made the design choices and gave them to the agent, so it did not list options. The repo has no seed script or demo user, so the agent used the profile from its smoke tests (Linux at level 2, a goal stack of Docker and Kubernetes) and showed me that path's tasks as a table before writing the file; I accepted the table as it was. Breaking the new data rules on purpose (13 changes) made a test fail each time. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:**
 - **Looking back:**
 
 ## Anything else

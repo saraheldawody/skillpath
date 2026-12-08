@@ -3,11 +3,13 @@ import {
 	DataError,
 	type Dataset,
 	type Estimates,
+	kebabName,
 	type Prereq,
 	parseDataset,
 	type RawData,
 	type Role,
 	type Skill,
+	type Task,
 } from "../../src/domain/data.js";
 
 const skills: Skill[] = [
@@ -31,11 +33,20 @@ const estimates: Estimates = {
 	defaultHoursPerLevel: 8,
 	overrides: [{ skillId: 88, skillName: "Kubernetes", hoursPerLevel: 15 }],
 };
+const task: Task = {
+	id: "docker-write-dockerfile",
+	skillId: 13,
+	skillName: "Docker",
+	requiredLevel: 1,
+	unlocksLevel: 2,
+	description: "Write a Dockerfile for a small app and run it locally.",
+};
 const valid: RawData = {
 	skills,
 	roles: [role],
 	prereqs: [prereq],
 	estimates,
+	tasks: [task],
 };
 
 function problemsOf(raw: RawData): readonly string[] {
@@ -58,6 +69,7 @@ describe("parseDataset", () => {
 		expect(dataset.prereqs).toHaveLength(1);
 		expect(dataset.skillsById.get(26)?.name).toBe("TypeScript");
 		expect(dataset.estimates.defaultHoursPerLevel).toBe(8);
+		expect(dataset.tasks).toEqual([task]);
 	});
 
 	it("rejects a role that points to a skill id that does not exist", () => {
@@ -168,15 +180,17 @@ describe("parseDataset", () => {
 			roles: [{ ...role, id: "Backend TS" }],
 			prereqs: [{ ...prereq, before: "13" }],
 			estimates: { ...estimates, defaultHoursPerLevel: 0 },
+			tasks: [{ ...task, description: "" }],
 		};
 
 		const problems = problemsOf(raw);
 
-		expect(problems).toHaveLength(4);
+		expect(problems).toHaveLength(5);
 		expect(problems[0]).toMatch(/^skills\.json at \(top level\): /);
 		expect(problems[1]).toBe("roles.json at [0].id: must be kebab-case");
 		expect(problems[2]).toMatch(/^prereqs\.json at \[0\]\.before: /);
 		expect(problems[3]).toMatch(/^estimates\.json at defaultHoursPerLevel: /);
+		expect(problems[4]).toMatch(/^tasks\.json at \[0\]\.description: /);
 	});
 
 	it("rejects a role with no skills and a skill level outside 1 to 5", () => {
@@ -226,15 +240,113 @@ describe("parseDataset", () => {
 		expect(parseDataset(raw).skillsById.get(26)?.parent_id).toBe(7);
 	});
 
+	it("rejects a task id that does not start with its skill's name", () => {
+		const raw = {
+			...valid,
+			tasks: [
+				{ ...task, id: "write-dockerfile" },
+				{ ...task, id: "dockerfile-basics" },
+				{ ...task, id: "kubernetes-write-dockerfile" },
+			],
+		};
+
+		expect(problemsOf(raw)).toEqual([
+			'tasks.json: task "write-dockerfile" must start with "docker-", its skill\'s name in kebab-case',
+			'tasks.json: task "dockerfile-basics" must start with "docker-", its skill\'s name in kebab-case',
+			'tasks.json: task "kubernetes-write-dockerfile" must start with "docker-", its skill\'s name in kebab-case',
+		]);
+	});
+
+	it("rejects a task id that is not kebab-case", () => {
+		const raw = { ...valid, tasks: [{ ...task, id: "docker-Write_File" }] };
+
+		expect(problemsOf(raw)).toEqual([
+			"tasks.json at [0].id: must be kebab-case",
+		]);
+	});
+
+	it("reports a task's wrong skill name once, not as a wrong id too", () => {
+		const raw = { ...valid, tasks: [{ ...task, skillName: "Dockr" }] };
+
+		expect(problemsOf(raw)).toEqual([
+			'tasks.json: task "docker-write-dockerfile" names skill 13 "Dockr", but skills.json calls it "Docker"',
+		]);
+	});
+
+	it("rejects a task whose skill does not exist", () => {
+		const raw = {
+			...valid,
+			tasks: [{ ...task, id: "go-write-cli", skillId: 9999, skillName: "Go" }],
+		};
+
+		expect(problemsOf(raw)).toEqual([
+			'tasks.json: task "go-write-cli" points to skill 9999 ("Go"), which does not exist in skills.json',
+		]);
+	});
+
+	it("rejects a task whose level range does not go up", () => {
+		const raw = {
+			...valid,
+			tasks: [
+				{ ...task, id: "docker-same", requiredLevel: 2, unlocksLevel: 2 },
+				{ ...task, id: "docker-down", requiredLevel: 4, unlocksLevel: 3 },
+			],
+		};
+
+		expect(problemsOf(raw)).toEqual([
+			'tasks.json: task "docker-same" has requiredLevel 2 and unlocksLevel 2, but unlocksLevel must be above requiredLevel',
+			'tasks.json: task "docker-down" has requiredLevel 4 and unlocksLevel 3, but unlocksLevel must be above requiredLevel',
+		]);
+	});
+
+	it("rejects task levels outside 1 to 5", () => {
+		const raw = {
+			...valid,
+			tasks: [
+				{ ...task, requiredLevel: 0 },
+				{ ...task, id: "docker-other", unlocksLevel: 6 },
+			],
+		};
+
+		const problems = problemsOf(raw);
+
+		expect(problems).toHaveLength(2);
+		expect(problems[0]).toMatch(/^tasks\.json at \[0\]\.requiredLevel: /);
+		expect(problems[1]).toMatch(/^tasks\.json at \[1\]\.unlocksLevel: /);
+	});
+
+	it("rejects a task id that is used twice", () => {
+		const raw = {
+			...valid,
+			tasks: [task, { ...task, requiredLevel: 2, unlocksLevel: 3 }],
+		};
+
+		expect(problemsOf(raw)).toEqual([
+			'tasks.json: task id "docker-write-dockerfile" is used more than once',
+		]);
+	});
+
 	it("accepts empty prereqs and no estimate overrides", () => {
 		const dataset = parseDataset({
 			...valid,
 			prereqs: [],
 			estimates: { defaultHoursPerLevel: 8, overrides: [] },
+			tasks: [],
 		});
 
 		expect(dataset.prereqs).toEqual([]);
 		expect(dataset.estimates.overrides).toEqual([]);
+		expect(dataset.tasks).toEqual([]);
+	});
+});
+
+describe("kebabName", () => {
+	it("lowercases a name and joins its words with dashes", () => {
+		expect(kebabName("Docker")).toBe("docker");
+		expect(kebabName("REST API")).toBe("rest-api");
+		expect(kebabName("Node.js")).toBe("node-js");
+		expect(kebabName(".NET Core")).toBe("net-core");
+		expect(kebabName("CI/CD")).toBe("ci-cd");
 	});
 });
 
@@ -250,6 +362,8 @@ describe("Dataset", () => {
 			dataset.estimates.defaultHoursPerLevel = 1;
 			// @ts-expect-error and the dataset's own fields
 			dataset.skills = [];
+			// @ts-expect-error tasks too
+			dataset.tasks.push(task);
 		};
 
 		expect(change).toBeTypeOf("function");

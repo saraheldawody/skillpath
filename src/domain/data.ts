@@ -3,6 +3,10 @@ import * as field from "./fields.js";
 
 const skillName = z.string().min(1);
 
+const kebabId = z
+	.string()
+	.regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "must be kebab-case");
+
 export const skillSchema = z.strictObject({
 	id: field.skillId,
 	name: skillName,
@@ -10,7 +14,7 @@ export const skillSchema = z.strictObject({
 });
 
 export const roleSchema = z.strictObject({
-	id: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "must be kebab-case"),
+	id: kebabId,
 	name: z.string().min(1),
 	skills: z
 		.array(
@@ -41,6 +45,21 @@ export const estimatesSchema = z.strictObject({
 	),
 });
 
+/**
+ * One practical action that raises a skill from requiredLevel to unlocksLevel
+ * (D37). parseDataset checks the rules this schema cannot: the id starts with
+ * the skill's name, the name matches skills.json, the level range goes up,
+ * and no id is used twice.
+ */
+export const taskSchema = z.strictObject({
+	id: kebabId,
+	skillId: field.skillId,
+	skillName,
+	requiredLevel: field.level,
+	unlocksLevel: field.level,
+	description: z.string().min(1),
+});
+
 /** Read-only all the way down, for data that is loaded once and shared by every request. */
 export type DeepReadonly<T> = T extends readonly (infer U)[]
 	? readonly DeepReadonly<U>[]
@@ -52,13 +71,15 @@ export type Skill = DeepReadonly<z.infer<typeof skillSchema>>;
 export type Role = DeepReadonly<z.infer<typeof roleSchema>>;
 export type Prereq = DeepReadonly<z.infer<typeof prereqSchema>>;
 export type Estimates = DeepReadonly<z.infer<typeof estimatesSchema>>;
+export type Task = DeepReadonly<z.infer<typeof taskSchema>>;
 
-/** The four data files after JSON.parse, before any validation. */
+/** The five data files after JSON.parse, before any validation. */
 export type RawData = {
 	skills: unknown;
 	roles: unknown;
 	prereqs: unknown;
 	estimates: unknown;
+	tasks: unknown;
 };
 
 /** The data files after validation. Loaded once at startup and shared, so nothing can change it. */
@@ -68,6 +89,7 @@ export type Dataset = {
 	readonly roles: readonly Role[];
 	readonly prereqs: readonly Prereq[];
 	readonly estimates: Estimates;
+	readonly tasks: readonly Task[];
 };
 
 export class DataError extends Error {
@@ -113,11 +135,18 @@ export function parseDataset(raw: RawData): Dataset {
 		raw.estimates,
 		problems,
 	);
+	const tasks = parseFile(
+		"tasks.json",
+		z.array(taskSchema),
+		raw.tasks,
+		problems,
+	);
 	if (
 		skills === undefined ||
 		roles === undefined ||
 		prereqs === undefined ||
-		estimates === undefined
+		estimates === undefined ||
+		tasks === undefined
 	) {
 		throw new DataError(problems);
 	}
@@ -162,11 +191,40 @@ export function parseDataset(raw: RawData): Dataset {
 	for (const o of estimates.overrides) {
 		checkRef("estimates.json: an override", o.skillId, o.skillName);
 	}
+	const taskIds = new Set<string>();
+	for (const task of tasks) {
+		const where = `tasks.json: task "${task.id}"`;
+		if (taskIds.has(task.id)) {
+			problems.push(`tasks.json: task id "${task.id}" is used more than once`);
+		}
+		taskIds.add(task.id);
+		// The skill's real name when it exists, so a wrong skillName is reported once, by checkRef.
+		const prefix = `${kebabName(skillsById.get(task.skillId)?.name ?? task.skillName)}-`;
+		if (!task.id.startsWith(prefix)) {
+			problems.push(
+				`${where} must start with "${prefix}", its skill's name in kebab-case`,
+			);
+		}
+		if (task.requiredLevel >= task.unlocksLevel) {
+			problems.push(
+				`${where} has requiredLevel ${task.requiredLevel} and unlocksLevel ${task.unlocksLevel}, but unlocksLevel must be above requiredLevel`,
+			);
+		}
+		checkRef(where, task.skillId, task.skillName);
+	}
 
 	if (problems.length > 0) {
 		throw new DataError(problems);
 	}
-	return { skills, skillsById, roles, prereqs, estimates };
+	return { skills, skillsById, roles, prereqs, estimates, tasks };
+}
+
+/** A skill's name in kebab-case, which starts each of its task ids: "Node.js" gives "node-js". */
+export function kebabName(name: string): string {
+	return name
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-|-$/g, "");
 }
 
 function parseFile<T>(
