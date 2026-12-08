@@ -85,11 +85,25 @@ describe("chatView (D32)", () => {
 		expect(view).not.toContain("<li>");
 	});
 
-	it("offers a Yes, skip button for each goal skip the newest answer asks about (D28)", () => {
+	it("offers a Yes, skip button when the newest answer asks about one goal skill (D28)", () => {
 		const view = chatView(
 			[
 				answered({ confirmSkips: [{ skillId: 204, skillName: "Linux" }] }),
 				said("And Docker?"),
+				answered({ confirmSkips: [{ skillId: 13, skillName: "Docker" }] }),
+			],
+			false,
+		).text;
+
+		expect(skipButtons(view)).toEqual([
+			'<button type="button" data-action="confirm-skip" data-skill-id="13">Yes, skip Docker</button>',
+		]);
+		expect(view).not.toContain("confirm-skips");
+	});
+
+	it("offers a checkbox list, all checked, and one Skip button when it asks about several", () => {
+		const view = chatView(
+			[
 				answered({
 					confirmSkips: [
 						{ skillId: 13, skillName: "Docker" },
@@ -99,11 +113,36 @@ describe("chatView (D32)", () => {
 			],
 			false,
 		).text;
+		const form = view.slice(view.indexOf('<form id="confirm-skips">'));
 
-		expect(skipButtons(view)).toEqual([
-			'<button type="button" data-action="confirm-skip" data-skill-id="13">Yes, skip Docker</button>',
-			'<button type="button" data-action="confirm-skip" data-skill-id="97">Yes, skip Bash &lt;cli&gt;</button>',
+		expect(skipButtons(view)).toEqual([]);
+		expect(form).toContain(
+			"<legend>Skip these goal skills? Uncheck any you want to keep.</legend>",
+		);
+		expect(form.match(/<input [^>]*>[^<]*/g)).toEqual([
+			'<input type="checkbox" name="confirm-skip" value="13" checked> Docker',
+			'<input type="checkbox" name="confirm-skip" value="97" checked> Bash &lt;cli&gt;',
 		]);
+		expect(form).toMatch(
+			/<\/fieldset>\s*<button type="submit">Skip the checked skills<\/button>\s*<\/form>/,
+		);
+	});
+
+	it("offers the list on the newest answer only, and not while the coach answers", () => {
+		const several = answered({
+			confirmSkips: [
+				{ skillId: 13, skillName: "Docker" },
+				{ skillId: 88, skillName: "Kubernetes" },
+			],
+		});
+
+		expect(
+			chatView([several, said("Hmm"), answered()], false).text,
+		).not.toContain("confirm-skips");
+		expect(chatView([several], true).text).not.toContain("confirm-skips");
+		expect(chatView([several], false).text).toContain(
+			'<form id="confirm-skips">',
+		);
 	});
 
 	it("shows a line while the coach answers, and no buttons then", () => {
@@ -129,6 +168,15 @@ describe("chatView (D32)", () => {
 
 describe("confirmSkipMessage (D28)", () => {
 	it("says yes in words, for the chat and the model", () => {
-		expect(confirmSkipMessage("Docker")).toBe("Yes, skip Docker.");
+		expect(confirmSkipMessage(["Docker"])).toBe("Yes, skip Docker.");
+		expect(confirmSkipMessage(["Docker", "Linux", "Bash"])).toBe(
+			"Yes, skip Docker, Linux and Bash.",
+		);
+	});
+
+	it("names the skills the user kept, so the coach knows they stay", () => {
+		expect(confirmSkipMessage(["Docker"], ["Kubernetes", "Linux"])).toBe(
+			"Yes, skip Docker. Keep Kubernetes and Linux.",
+		);
 	});
 });

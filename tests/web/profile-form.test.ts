@@ -7,6 +7,7 @@ import {
 	newProfileFromFields,
 	nextAiStatus,
 	skillsFromFields,
+	skipsFromFields,
 } from "../../src/web/profile-form.js";
 
 const catalog = {
@@ -359,6 +360,58 @@ describe("gapSkillFromFields", () => {
 		expect(gapSkillFromFields(fields, catalog)).toMatchObject({
 			ok: false,
 			message: expect.stringMatching(/^target level: /),
+		});
+	});
+});
+
+describe("skipsFromFields (D28)", () => {
+	const offered = [
+		{ skillId: 13, skillName: "Docker" },
+		{ skillId: 88, skillName: "Kubernetes" },
+		{ skillId: 204, skillName: "Linux" },
+	];
+
+	it("skips every skill when all are checked", () => {
+		const fields = form(
+			["confirm-skip", "13"],
+			["confirm-skip", "88"],
+			["confirm-skip", "204"],
+		);
+
+		expect(skipsFromFields(fields, offered)).toEqual({
+			ok: true,
+			value: { skip: offered, keep: [] },
+		});
+	});
+
+	it("keeps the unchecked skills, in the order offered", () => {
+		const fields = form(["confirm-skip", "204"], ["confirm-skip", "13"]);
+
+		expect(skipsFromFields(fields, offered)).toEqual({
+			ok: true,
+			value: {
+				skip: [offered[0], offered[2]],
+				keep: [offered[1]],
+			},
+		});
+	});
+
+	it("leaves out a value the coach did not offer", () => {
+		const fields = form(["confirm-skip", "13"], ["confirm-skip", "7"]);
+
+		expect(skipsFromFields(fields, offered)).toEqual({
+			ok: true,
+			value: { skip: [offered[0]], keep: [offered[1], offered[2]] },
+		});
+	});
+
+	it.each([
+		["nothing is checked", form()],
+		["only values it did not offer are sent", form(["confirm-skip", "7"])],
+	])("asks to check a skill when %s", (_, fields) => {
+		expect(skipsFromFields(fields, offered)).toEqual({
+			ok: false,
+			message: "check at least one skill to skip",
 		});
 	});
 });

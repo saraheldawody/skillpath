@@ -21,6 +21,7 @@ import {
 	newProfileFromFields,
 	nextAiStatus,
 	skillsFromFields,
+	skipsFromFields,
 } from "./profile-form.js";
 import {
 	badgeText,
@@ -521,7 +522,23 @@ async function confirmSkip(state: State, skillId: number): Promise<void> {
 	const name =
 		state.catalog.skills.find((s) => s.id === skillId)?.name ??
 		`skill ${skillId}`;
-	await sendChat(state, confirmSkipMessage(name), [skillId]);
+	await sendChat(state, confirmSkipMessage([name]), [skillId]);
+}
+
+/** The confirm list for several skills: the checked ones are skipped, the others kept (D28). */
+async function confirmSkips(state: State, fields: FormData): Promise<void> {
+	const last = state.chat.at(-1);
+	const offered = last?.role === "assistant" ? last.answer.confirmSkips : [];
+	const picked = skipsFromFields(fields, offered);
+	if (!picked.ok) return say("coach", picked.message);
+	const { skip, keep } = picked.value;
+	const names = (skills: readonly { skillName: string }[]) =>
+		skills.map((s) => s.skillName);
+	await sendChat(
+		state,
+		confirmSkipMessage(names(skip), names(keep)),
+		skip.map((s) => s.skillId),
+	);
 }
 
 /** The profile this browser saved, if the server still has it. */
@@ -591,6 +608,7 @@ function listen(state: State): void {
 		"profile-form": (fields) => saveProfile(state, fields),
 		"gap-add": (fields) => addGapSkill(state, fields),
 		"coach-form": (fields) => talkToCoach(state, fields),
+		"confirm-skips": (fields) => confirmSkips(state, fields),
 	};
 
 	document.addEventListener("submit", (event) => {

@@ -1,4 +1,9 @@
-import { type AiStatus, type Catalog, maxChatText } from "../api/schemas.js";
+import {
+	type AgentAnswer,
+	type AiStatus,
+	type Catalog,
+	maxChatText,
+} from "../api/schemas.js";
 import type { AiMeta } from "../domain/ai-meta.js";
 import * as field from "../domain/fields.js";
 import {
@@ -186,6 +191,27 @@ export function newProfileFromFields(
 		ok: true,
 		value: { ...about.value, skills: skills.value, goal: goal.value },
 	};
+}
+
+/** A goal skill the coach asked the user to confirm skipping (D28). */
+type SkipToConfirm = AgentAnswer["confirmSkips"][number];
+
+/**
+ * The coach's confirm list: of the skills it offered, the checked ones to
+ * skip and the unchecked ones to keep. At least one must be checked; a
+ * value it did not offer is left out.
+ */
+export function skipsFromFields(
+	fields: Fields,
+	offered: readonly SkipToConfirm[],
+): FormResult<{ skip: SkipToConfirm[]; keep: SkipToConfirm[] }> {
+	const checked = new Set(fields.getAll("confirm-skip").map(whole));
+	const skip = offered.filter((s) => checked.has(s.skillId));
+	if (skip.length === 0) {
+		return { ok: false, message: "check at least one skill to skip" };
+	}
+	const keep = offered.filter((s) => !checked.has(s.skillId));
+	return { ok: true, value: { skip, keep } };
 }
 
 /** A message to the coach (D30): not empty, and not longer than the server takes. */

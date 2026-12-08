@@ -8,6 +8,7 @@ import { createFakeClient } from "../../src/llm/fake-client.js";
 import { loadDataset } from "../../src/load-data.js";
 import { createApi, type FetchLike } from "../../src/web/api.js";
 import { confirmSkipMessage } from "../../src/web/coach-view.js";
+import { skipsFromFields } from "../../src/web/profile-form.js";
 
 // The page's API client against the real routes, through inject: the URLs,
 // methods and bodies it sends are the ones the server takes, and every
@@ -205,7 +206,7 @@ describe("the page's coach chat against the app (D32, D36)", () => {
 		);
 		const confirmed = value(
 			await coach.talk(profile.id, {
-				message: confirmSkipMessage("Docker"),
+				message: confirmSkipMessage(["Docker"]),
 				confirmedSkips: [13],
 			}),
 		);
@@ -222,6 +223,52 @@ describe("the page's coach chat against the app (D32, D36)", () => {
 		expect(names(value(await coach.getPath(profile.id)).steps)).toContain(
 			"Docker:skipped",
 		);
+	});
+
+	it("skips only the skills checked in the confirm list, and tells the coach which stay", async () => {
+		const skipBoth = {
+			calls: [
+				{ tool: "skipStep", input: { skillId: 13 } },
+				{ tool: "skipStep", input: { skillId: 88 } },
+			],
+		};
+		const coach = clientFor(
+			{
+				agent: { ...skipBoth, reply: "Both are in your goal: confirm below." },
+			},
+			{ agent: { ...skipBoth, reply: "Docker is skipped; Kubernetes stays." } },
+		);
+		const profile = value(await coach.createProfile(newProfile));
+		value(await coach.buildPath(profile.id));
+		const asked = value(
+			await coach.talk(profile.id, { message: "Skip Docker and Kubernetes." }),
+		);
+
+		// The page's list with Kubernetes unchecked.
+		const fields = new FormData();
+		fields.append("confirm-skip", "13");
+		const picked = skipsFromFields(fields, asked.confirmSkips);
+		if (!picked.ok) throw new Error(picked.message);
+		const message = confirmSkipMessage(
+			picked.value.skip.map((s) => s.skillName),
+			picked.value.keep.map((s) => s.skillName),
+		);
+		const confirmed = value(
+			await coach.talk(profile.id, {
+				message,
+				confirmedSkips: picked.value.skip.map((s) => s.skillId),
+			}),
+		);
+
+		expect(asked.confirmSkips).toEqual([
+			{ skillId: 13, skillName: "Docker" },
+			{ skillId: 88, skillName: "Kubernetes" },
+		]);
+		expect(message).toBe("Yes, skip Docker. Keep Kubernetes.");
+		expect(confirmed.changes).toMatchObject([{ summary: "Skipped Docker" }]);
+		const steps = names(value(await coach.getPath(profile.id)).steps);
+		expect(steps).toContain("Docker:skipped");
+		expect(steps).toContain("Kubernetes:todo");
 	});
 
 	it("gets the fallback with AI off, for a message as long as the server takes", async () => {

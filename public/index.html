@@ -47,8 +47,6 @@
 			font-weight: 600;
 		}
 		[role="tablist"] [role="tab"][aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
-		/* The saved coach chat (D36) scrolls in its own box, so the message box stays near. */
-		#coach-log { max-height: 60vh; overflow-y: auto; margin-bottom: var(--pico-spacing); }
 		/* The profile form (D34): each group a card, its legend a title inside the card. */
 		fieldset.card {
 			margin-bottom: var(--pico-block-spacing-vertical);
@@ -114,6 +112,10 @@
 			}
 			.skill-row > input { grid-column: 1 / -1; margin-bottom: 0.5rem; }
 		}
+		/* The saved coach chat (D36) scrolls in its own box, so the message box stays near. */
+		#coach-log { max-height: 60vh; overflow-y: auto; margin-bottom: var(--pico-spacing); }
+		/* The confirm list for several goal skips: its button only as wide as its words. */
+		#confirm-skips button { width: auto; }
 	</style>
 	<!-- Built from src/web/app.ts by `pnpm build:web`. -->
 	<script type="module" src="/app.js"></script>
