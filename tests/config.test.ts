@@ -5,8 +5,10 @@ import { describe, expect, it } from "vitest";
 import {
 	aiStatus,
 	ConfigError,
+	defaultDbFile,
 	defaultMaxCallsPerHour,
 	defaultModel,
+	defaultPort,
 	defaultTimeoutMs,
 	type LlmConfig,
 	llmFaults,
@@ -17,6 +19,7 @@ import {
 
 const timeoutRule = "must be a whole number of milliseconds from 1 to 600000";
 const callsRule = "must be a whole number from 1 to 100000";
+const portRule = "must be a whole number from 0 to 65535";
 
 // Not a real key: the tests only check that this text never shows up.
 const fakeKey = "sk-test-not-a-real-key-123";
@@ -45,6 +48,12 @@ describe("loadConfig", () => {
 		expect(defaultModel).toBe("claude-opus-5-5");
 		expect(defaultTimeoutMs).toBe(15_000);
 		expect(defaultMaxCallsPerHour).toBe(100);
+		expect(loadConfig({}).server).toEqual({
+			port: defaultPort,
+			dbFile: defaultDbFile,
+		});
+		expect(defaultPort).toBe(3000);
+		expect(defaultDbFile).toBe("./skillpath.db");
 	});
 
 	it("treats blank values as unset, as in .env.example", () => {
@@ -55,19 +64,23 @@ describe("loadConfig", () => {
 			LLM_TIMEOUT_MS: "",
 			LLM_MAX_CALLS_PER_HOUR: " ",
 			LLM_FAULT: "",
+			PORT: "",
+			DB_FILE: " ",
 		};
 
 		expect(loadConfig(blank)).toEqual(loadConfig({}));
 	});
 
 	it("reads every setting, trimming spaces", () => {
-		const { llm } = loadConfig({
+		const { llm, server } = loadConfig({
 			LLM_PROVIDER: "anthropic",
 			LLM_MODEL: " claude-sonnet-5-5 ",
 			ANTHROPIC_API_KEY: ` ${fakeKey}\n`,
 			LLM_TIMEOUT_MS: " 2500 ",
 			LLM_MAX_CALLS_PER_HOUR: " 40 ",
 			LLM_FAULT: "rate-limit",
+			PORT: " 8080 ",
+			DB_FILE: " data/app.db ",
 		});
 
 		expect(llm).toMatchObject({
@@ -78,6 +91,7 @@ describe("loadConfig", () => {
 			fault: "rate-limit",
 		});
 		expect(llm.apiKey?.reveal()).toBe(fakeKey);
+		expect(server).toEqual({ port: 8080, dbFile: "data/app.db" });
 	});
 
 	it.each(llmFaults)("accepts LLM_FAULT=%s", (fault) => {
@@ -97,6 +111,11 @@ describe("loadConfig", () => {
 
 		expect(cap("1")).toBe(1);
 		expect(cap("100000")).toBe(100_000);
+	});
+
+	it("accepts the port's limits, 0 for any free port and 65535", () => {
+		expect(loadConfig({ PORT: "0" }).server.port).toBe(0);
+		expect(loadConfig({ PORT: "65535" }).server.port).toBe(65_535);
 	});
 
 	it("loads the starter .env.example as it is, with AI off", () => {
@@ -133,6 +152,10 @@ describe("loadConfig with a bad value (D12: refuse to start)", () => {
 		["LLM_MAX_CALLS_PER_HOUR", "-1", callsRule],
 		["LLM_MAX_CALLS_PER_HOUR", "2.5", callsRule],
 		["LLM_MAX_CALLS_PER_HOUR", "100001", callsRule],
+		["PORT", "http", portRule],
+		["PORT", "-1", portRule],
+		["PORT", "80.5", portRule],
+		["PORT", "65536", portRule],
 	])("rejects %s=%s, naming the variable and the rule", (name, value, rule) => {
 		const error = problemsWith({ [name]: value });
 

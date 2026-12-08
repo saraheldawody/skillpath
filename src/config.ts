@@ -20,6 +20,9 @@ const maxTimeoutMs = 600_000;
 /** The most AI calls in an hour, for the whole app (D43). A coach answer counts as its 5 steps. */
 export const defaultMaxCallsPerHour = 100;
 const maxCallsPerHourLimit = 100_000;
+export const defaultPort = 3000;
+const maxPort = 65_535;
+export const defaultDbFile = "./skillpath.db";
 
 export type LlmFault = (typeof llmFaults)[number];
 
@@ -37,7 +40,14 @@ export type LlmConfig = {
 	readonly apiKey: Secret | undefined;
 };
 
-export type Config = { readonly llm: LlmConfig };
+export type ServerConfig = {
+	/** The port to listen on; 0 asks the system for any free port. */
+	readonly port: number;
+	/** The SQLite file, created if it is missing. */
+	readonly dbFile: string;
+};
+
+export type Config = { readonly llm: LlmConfig; readonly server: ServerConfig };
 
 /** Bad settings, one line per variable. It never repeats a value, so a key typed into the wrong variable stays hidden. */
 export class ConfigError extends Error {
@@ -72,15 +82,20 @@ const oneOf = (values: readonly string[]) =>
 	`must be one of: ${values.join(", ")}`;
 const timeoutRule = `must be a whole number of milliseconds from 1 to ${maxTimeoutMs}`;
 const callsRule = `must be a whole number from 1 to ${maxCallsPerHourLimit}`;
+const portRule = `must be a whole number from 0 to ${maxPort}`;
 
-/** A whole number from 1 to max, written in an env variable. */
-const wholeNumber = (max: number, rule: string, fallback: number) =>
+/** A whole number from min to max, written in an env variable. */
+const wholeNumber = (
+	[min, max]: readonly [number, number],
+	rule: string,
+	fallback: number,
+) =>
 	z
 		.string()
 		.trim()
 		.regex(/^\d+$/, { error: rule })
 		.transform(Number)
-		.pipe(z.number().int().min(1, { error: rule }).max(max, { error: rule }))
+		.pipe(z.number().int().min(min, { error: rule }).max(max, { error: rule }))
 		.default(fallback);
 
 const envSchema = z.object({
@@ -95,11 +110,11 @@ const envSchema = z.object({
 	ANTHROPIC_API_KEY: z.preprocess(blankIsUnset, z.string().trim().optional()),
 	LLM_TIMEOUT_MS: z.preprocess(
 		blankIsUnset,
-		wholeNumber(maxTimeoutMs, timeoutRule, defaultTimeoutMs),
+		wholeNumber([1, maxTimeoutMs], timeoutRule, defaultTimeoutMs),
 	),
 	LLM_MAX_CALLS_PER_HOUR: z.preprocess(
 		blankIsUnset,
-		wholeNumber(maxCallsPerHourLimit, callsRule, defaultMaxCallsPerHour),
+		wholeNumber([1, maxCallsPerHourLimit], callsRule, defaultMaxCallsPerHour),
 	),
 	LLM_FAULT: z.preprocess(
 		blankIsUnset,
@@ -107,6 +122,11 @@ const envSchema = z.object({
 			.enum(llmFaults, { error: `${oneOf(llmFaults)}, or blank for none` })
 			.optional(),
 	),
+	PORT: z.preprocess(
+		blankIsUnset,
+		wholeNumber([0, maxPort], portRule, defaultPort),
+	),
+	DB_FILE: z.preprocess(blankIsUnset, z.string().trim().default(defaultDbFile)),
 });
 
 /** Reads the settings from env variables, such as process.env. Throws ConfigError for a bad value. */
@@ -132,6 +152,7 @@ export function loadConfig(
 					? undefined
 					: secret(settings.ANTHROPIC_API_KEY),
 		},
+		server: { port: settings.PORT, dbFile: settings.DB_FILE },
 	};
 }
 

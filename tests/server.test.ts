@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { openDatabase } from "../src/db/client.js";
+import { getProfile } from "../src/db/profiles.js";
 
 // These tests start the real entry point in a child process, so they cover
 // what app.inject() cannot: reading PORT and DB_FILE, opening the file, listen().
@@ -28,6 +30,7 @@ const noLlmSettings = {
 	LLM_PROVIDER: "",
 	LLM_MODEL: "",
 	LLM_TIMEOUT_MS: "",
+	LLM_MAX_CALLS_PER_HOUR: "",
 	LLM_FAULT: "",
 };
 
@@ -89,6 +92,77 @@ describe("server", () => {
 		expect(await res.json()).toEqual({ status: "ok" });
 		expect(existsSync(dbFile)).toBe(true);
 		expect(server.output()).toContain("Data files loaded and database ready");
+	}, 20_000);
+
+	it("exits with code 1 for a bad PORT, naming it, before opening the database", async () => {
+		const dbFile = join(dir, "x.db");
+		const server = start({ PORT: "80a", DB_FILE: dbFile });
+
+		expect(await server.exited).toBe(1);
+		expect(server.output()).toContain(
+			"- PORT must be a whole number from 0 to 65535",
+		);
+		expect(existsSync(dbFile)).toBe(false);
+	}, 20_000);
+
+	it.each(["SIGINT", "SIGTERM"] as const)(
+		"on %s, closes the app and the database, keeping the saved data, and exits with code 0",
+		async (signal) => {
+			const dbFile = join(dir, "x.db");
+			const server = start({ PORT: "0", DB_FILE: dbFile });
+			const url = await listening(server);
+			const created = await fetch(`${url}/profiles`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({
+					name: "Sam",
+					yearsOfExperience: 1,
+					weeklyHours: 10,
+					skills: [],
+					goal: { kind: "stack", skillIds: [13] },
+				}),
+			});
+			const { id } = (await created.json()) as { id: string };
+
+			server.proc.kill(signal);
+
+			expect(await server.exited).toBe(0);
+			expect(server.output()).toContain(
+				`"signal":"${signal}","msg":"Closing: finishing open requests"`,
+			);
+			expect(server.output()).toContain('"msg":"Closed"');
+			const db = openDatabase(dbFile);
+			expect(getProfile(db, id)?.name).toBe("Sam");
+			db.$client.close();
+		},
+		20_000,
+	);
+
+	it("finishes an open request before it exits on a signal", async () => {
+		// With LLM_FAULT=timeout, the resilient client waits about 0.5 s and
+		// 1.5 s between tries (D17), so this request takes about 2 s.
+		const server = start({
+			PORT: "0",
+			DB_FILE: join(dir, "x.db"),
+			ANTHROPIC_API_KEY: fakeKey,
+			LLM_FAULT: "timeout",
+		});
+		const url = await listening(server);
+		const slow = fetch(`${url}/goals/understand`, {
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ text: "A RAG chatbot in Python" }),
+		});
+		await vi.waitFor(() =>
+			expect(server.output()).toContain("incoming request"),
+		);
+
+		server.proc.kill("SIGTERM");
+
+		const res = await slow;
+		expect(res.status).toBe(200);
+		expect(await res.json()).toMatchObject({ meta: { source: "fallback" } });
+		expect(await server.exited).toBe(0);
 	}, 20_000);
 
 	it("exits with code 1 and says why when the database cannot be opened", async () => {

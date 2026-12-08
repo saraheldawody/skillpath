@@ -7,17 +7,13 @@ import { createLlmClient } from "./llm/create-client.js";
 import { createResilientClient } from "./llm/resilient-client.js";
 import { loadDataset } from "./load-data.js";
 
-// PORT=0 asks the system for any free port.
-const port = process.env.PORT ? Number(process.env.PORT) : 3000;
-const dbFile = process.env.DB_FILE ?? "./skillpath.db";
-
 let config: Config;
 let dataset: Dataset;
 let db: Db;
 try {
 	config = loadConfig(process.env);
 	dataset = loadDataset();
-	db = openDatabase(dbFile);
+	db = openDatabase(config.server.dbFile);
 } catch (err) {
 	console.error(err instanceof Error ? err.message : err);
 	process.exit(1);
@@ -40,13 +36,45 @@ app.log.info(
 		skills: dataset.skills.length,
 		roles: dataset.roles.length,
 		prereqs: dataset.prereqs.length,
-		dbFile,
+		dbFile: config.server.dbFile,
 	},
 	"Data files loaded and database ready",
 );
 
+// While the app closes, each answer still to send closes its connection,
+// so a keep-alive connection, as a browser keeps, does not hold the close up.
+let closing = false;
+app.addHook("preClose", (done) => {
+	closing = true;
+	done();
+});
+app.addHook("onSend", (_request, reply, payload, done) => {
+	if (closing) reply.header("connection", "close");
+	done(null, payload);
+});
+
+/**
+ * Ctrl+C or a stop from the system: the app finishes the requests it has
+ * and stops, then the database closes. A second signal stops at once.
+ */
+async function shutDown(signal: NodeJS.Signals): Promise<void> {
+	app.log.info({ signal }, "Closing: finishing open requests");
+	try {
+		await app.close();
+		db.$client.close();
+		app.log.info("Closed");
+		process.exit(0);
+	} catch (err) {
+		app.log.error(err);
+		process.exit(1);
+	}
+}
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+	process.once(signal, () => void shutDown(signal));
+}
+
 try {
-	await app.listen({ port });
+	await app.listen({ port: config.server.port });
 } catch (err) {
 	app.log.error(err);
 	process.exit(1);
