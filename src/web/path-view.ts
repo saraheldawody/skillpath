@@ -10,6 +10,7 @@ import { nextStep, summary } from "../domain/progress.js";
 import { listNames } from "../domain/text.js";
 import { html, type SafeHtml } from "./html.js";
 import { levelOptions, plural } from "./profile-view.js";
+import { tasksCell } from "./tasks-view.js";
 
 // What the gap, the path and the diff box show (D32). Pure: the page's
 // buttons are named by data-action, and app.ts handles them.
@@ -83,7 +84,7 @@ function nextCard(next: NamedStep | undefined): SafeHtml {
 </article>`;
 }
 
-/** The path: a Next step card, the totals, and the numbered steps with Done and Skip. */
+/** The path: a Next step card, the totals, and the numbered steps with their tasks, Done and Skip. */
 export function pathView(path: NamedPath): SafeHtml {
 	if (path.steps.length === 0) {
 		return html`<p>Your skills already meet your goal: there is nothing to learn.</p>
@@ -97,6 +98,7 @@ export function pathView(path: NamedPath): SafeHtml {
 	<td>${step.skillName}${tipView(step)}</td>
 	<td>${step.fromLevel} → ${step.toLevel}</td>
 	<td>${step.hours} h</td>
+	<td>${tasksCell(step)}</td>
 	<td>${statusNames[step.status]}</td>
 	<td>${stepButtons(step)}</td>
 </tr>`,
@@ -105,7 +107,7 @@ export function pathView(path: NamedPath): SafeHtml {
 <p><strong>Total: ${plural(path.weeks, "week", "weeks")}</strong> (${path.totalHours} h at ${path.weeklyHours} h a week). ${progress.percentDone}% done, ${progress.hoursLeft} h left: about ${plural(progress.weeksLeft, "week", "weeks")}.</p>
 ${path.meta?.source === "fallback" && html`<p><small>${path.meta.note}</small></p>`}
 <table>
-	<thead><tr><th scope="col">Step</th><th scope="col">Skill</th><th scope="col">Level</th><th scope="col">Hours</th><th scope="col">Status</th><th scope="col">Mark</th></tr></thead>
+	<thead><tr><th scope="col">Step</th><th scope="col">Skill</th><th scope="col">Level</th><th scope="col">Hours</th><th scope="col">Tasks</th><th scope="col">Status</th><th scope="col">Mark</th></tr></thead>
 	<tbody>${rows}</tbody>
 </table>
 <p id="path-message" role="status"></p>`;

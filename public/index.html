@@ -116,6 +116,11 @@
 		#coach-log { max-height: 60vh; overflow-y: auto; margin-bottom: var(--pico-spacing); }
 		/* The confirm list for several goal skips: its button only as wide as its words. */
 		#confirm-skips button { width: auto; }
+		/* Task progress in the path, and the task popup (D37). */
+		td progress { margin-bottom: 0.25rem; }
+		#tasks-body label small { color: var(--pico-muted-color); }
+		#tasks-body footer form { margin: 0; }
+		#tasks-body footer button { width: auto; margin-bottom: 0; }
 	</style>
 	<!-- Built from src/web/app.ts by `pnpm build:web`. -->
 	<script type="module" src="/app.js"></script>
@@ -162,6 +167,10 @@
 			</form>
 		</section>
 	</main>
+	<!-- The task popup (D37): app.ts fills it and opens it with showModal(). -->
+	<dialog id="tasks-dialog" aria-labelledby="tasks-title">
+		<article id="tasks-body"></article>
+	</dialog>
 	<noscript>This page needs JavaScript.</noscript>
 </body>
 </html>

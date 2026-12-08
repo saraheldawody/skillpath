@@ -164,6 +164,45 @@ describe("the page's API client against the app (D32)", () => {
 		});
 	});
 
+	it("reads a step's tasks, checks them, and gets a locked task's reason (D37)", async () => {
+		const profile = value(
+			await api.createProfile({
+				name: "Sam",
+				yearsOfExperience: 2,
+				weeklyHours: 10,
+				skills: [],
+				goal: { kind: "stack", skillIds: [13] },
+			}),
+		);
+		const path = value(await api.buildPath(profile.id));
+		const docker = path.steps.find((s) => s.skillName === "Docker");
+		if (docker === undefined) throw new Error("no Docker step");
+
+		const list = value(await api.stepTasks(profile.id, docker.position));
+		expect(list.tasks.map((t) => t.status)).toEqual([
+			"available",
+			"available",
+			"locked",
+			"locked",
+		]);
+		const checked = value(
+			await api.setTask(profile.id, "docker-write-dockerfile", true),
+		);
+		expect(checked.summary).toMatchObject({ done: 1, percent: 25 });
+		expect(
+			await api.setTask(profile.id, "docker-compose-app-and-db", true),
+		).toMatchObject({
+			ok: false,
+			status: 409,
+			message:
+				"This task needs Docker level 2, and you are at level 1. Finish the tasks before it first.",
+		});
+		const again = value(await api.getPath(profile.id));
+		expect(again.steps.find((s) => s.skillName === "Docker")?.tasks).toEqual(
+			checked.summary,
+		);
+	});
+
 	it("reads the catalog and the AI status", async () => {
 		expect(value(await api.status())).toBe("off");
 		expect(value(await api.catalog()).skills).toContainEqual({

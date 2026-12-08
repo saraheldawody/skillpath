@@ -19,6 +19,8 @@ import {
 	pathResponseSchema,
 	type ReplannedPath,
 	replannedPathSchema,
+	type StepTasks,
+	stepTasksSchema,
 } from "../api/schemas.js";
 import {
 	type About,
@@ -191,6 +193,25 @@ export function createApi(fetchFn: FetchLike) {
 			call("POST", `${stepUrl(pathId, position)}/skip`, markedPathSchema, {
 				confirm,
 			}),
+		/** A step's tasks and where each stands (D37). */
+		stepTasks: (id: string, position: number): Promise<ApiResult<StepTasks>> =>
+			call(
+				"GET",
+				`${profileUrl(id)}/path/steps/${position}/tasks`,
+				stepTasksSchema,
+			),
+		/** Checks or unchecks a task; the answer is its step again, whose status it may change (D37). */
+		setTask: (
+			id: string,
+			taskId: string,
+			done: boolean,
+		): Promise<ApiResult<StepTasks>> =>
+			call(
+				"PUT",
+				`${profileUrl(id)}/tasks/${encodeURIComponent(taskId)}`,
+				stepTasksSchema,
+				{ done },
+			),
 		/** A message to the coach; it may change the path (D30). The server saves both (D36). */
 		talk: (
 			id: string,

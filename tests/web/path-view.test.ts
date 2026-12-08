@@ -123,7 +123,11 @@ const path: NamedPath = {
 	totalHours: 54,
 	weeks: 6,
 	steps: [
-		step(1, "DevOps", "done", { hours: 16, toLevel: 2 }),
+		step(1, "DevOps", "done", {
+			hours: 16,
+			toLevel: 2,
+			tasks: { done: 2, total: 2, percent: 100, currentLevel: 2 },
+		}),
 		step(2, "Docker", "todo", {
 			hours: 4,
 			fromLevel: 1,
@@ -170,12 +174,32 @@ describe("pathView (D32)", () => {
 
 		expect(steps).toHaveLength(4);
 		expect(steps[0]).toMatch(
-			/<td>1<\/td>\s*<td>DevOps<\/td>\s*<td>0 → 2<\/td>\s*<td>16 h<\/td>\s*<td>done<\/td>/,
+			/<td>1<\/td>\s*<td>DevOps<\/td>\s*<td>0 → 2<\/td>\s*<td>16 h<\/td>\s*<td>.*?<\/td>\s*<td>done<\/td>/s,
 		);
 		expect(steps[1]).toMatch(/^<tr aria-current="step">/);
-		expect(steps[2]).toMatch(/<td>34 h<\/td>\s*<td>to do<\/td>/);
+		expect(steps[2]).toMatch(
+			/<td>34 h<\/td>\s*<td><small>No tasks yet<\/small><\/td>\s*<td>to do<\/td>/,
+		);
 		expect(steps[3]).toContain("<td>skipped</td>");
 		expect(steps.filter((row) => row.includes("aria-current"))).toHaveLength(1);
+	});
+
+	it("shows each step's task progress, with a Tasks button when it has tasks (D37)", () => {
+		const [devops, docker] = rows(pathView(path).text);
+		const view = pathView(path).text;
+
+		expect(view).toContain(
+			'<th scope="col">Tasks</th><th scope="col">Status</th>',
+		);
+		expect(devops).toContain('<progress value="2" max="2"');
+		expect(devops).toContain("<small>2 / 2 tasks (100%)</small>");
+		expect(buttons(devops ?? "", "open-tasks")).toEqual([
+			expect.stringContaining(
+				'data-position="1" aria-label="Tasks for DevOps"',
+			),
+		]);
+		expect(docker).toContain("No tasks yet");
+		expect(buttons(docker ?? "", "open-tasks")).toEqual([]);
 	});
 
 	it("turns off Done for a done step and Skip for a skipped one", () => {

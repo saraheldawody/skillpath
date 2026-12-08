@@ -5,6 +5,7 @@ import type {
 	GapItem,
 	NamedPath,
 	ReplanDiff,
+	StepTasks,
 } from "../api/schemas.js";
 import { conflictSchema } from "../api/schemas.js";
 import type { AiMeta } from "../domain/ai-meta.js";
@@ -41,6 +42,7 @@ import {
 	tabStates,
 	tabs,
 } from "./tabs.js";
+import { tasksDialogView, withStepTasks } from "./tasks-view.js";
 
 // The page in the browser (D32, D33): its state, and the events that change it.
 // What to show comes from the pure functions in the other files of src/web.
@@ -69,6 +71,8 @@ type State = {
 	coachWaiting: boolean;
 	/** The tab shown (D33). */
 	tab: Tab;
+	/** The step whose task popup is open, as the server last gave it (D37). */
+	tasks: StepTasks | undefined;
 };
 
 /** A message to show, or undefined when all went well. */
@@ -435,6 +439,59 @@ async function markStep(
 	renderPlan(state);
 }
 
+/** Fills the task popup from state: the step from the path, its tasks from the server (D37). */
+function renderTasks(state: State): void {
+	const list = state.tasks;
+	const step = state.path?.steps.find((s) => s.position === list?.position);
+	if (list === undefined || step === undefined) return;
+	show(find("#tasks-body", HTMLElement), tasksDialogView(step, list));
+}
+
+/** Opens a step's task popup (D37). */
+async function openTasks(state: State, position: number): Promise<void> {
+	const profile = state.profile;
+	if (profile === undefined) return;
+	const list = await api.stepTasks(profile.id, position);
+	if (!list.ok) return say("path", list.message);
+	state.tasks = list.value;
+	renderTasks(state);
+	find("#tasks-dialog", HTMLDialogElement).showModal();
+}
+
+/**
+ * Checks or unchecks a task in the popup (D37). The answer updates the list,
+ * the step's bar and its status. On an error the box goes back and the popup
+ * says why. The other boxes wait meanwhile, so answers come back in order.
+ */
+async function checkTask(state: State, box: HTMLInputElement): Promise<void> {
+	const profile = state.profile;
+	const path = state.path;
+	if (profile === undefined || path === undefined) return;
+	const done = box.checked;
+	const boxes = box.closest("fieldset");
+	if (boxes !== null) boxes.disabled = true;
+	const answer = await api.setTask(profile.id, box.value, done);
+	if (!answer.ok) {
+		box.checked = !done;
+		if (boxes !== null) boxes.disabled = false;
+		box.focus();
+		const message = document.querySelector("#tasks-message");
+		if (message !== null) message.textContent = answer.message;
+		return;
+	}
+	const before = path.steps.find((s) => s.position === answer.value.position);
+	// The diff box was about an older change, once a step changes again.
+	if (before?.status !== answer.value.status) state.diff = undefined;
+	state.path = withStepTasks(path, answer.value);
+	state.tasks = answer.value;
+	renderPlan(state);
+	renderTasks(state);
+	// The list was drawn again: keep the focus on the same box.
+	find("#tasks-body", HTMLElement)
+		.querySelector<HTMLInputElement>(`input[value="${CSS.escape(box.value)}"]`)
+		?.focus();
+}
+
 /** After the coach changed the path: the newest path and the gap, read again. */
 async function reloadPlan(state: State, id: string): Promise<Problem> {
 	const path = await api.getPath(id);
@@ -572,6 +629,7 @@ function listen(state: State): void {
 		"remove-gap-skill": (el) => removeGapSkill(state, numberIn(el, "skillId")),
 		"step-done": (el) => markStep(state, numberIn(el, "position"), "done"),
 		"step-skip": (el) => markStep(state, numberIn(el, "position"), "skip"),
+		"open-tasks": (el) => openTasks(state, numberIn(el, "position")),
 		"confirm-skip": (el) => confirmSkip(state, numberIn(el, "skillId")),
 		"clear-chat": () => clearCoachChat(state),
 	};
@@ -595,6 +653,21 @@ function listen(state: State): void {
 		if (el instanceof HTMLInputElement && el.name === "stack") {
 			noteStack(state);
 		}
+		if (el instanceof HTMLInputElement && el.name === "task") {
+			void checkTask(state, el);
+		}
+	});
+
+	// The task popup closes with its Close button or Escape. The path was
+	// drawn again meanwhile, so the focus goes back to the step's new button.
+	find("#tasks-dialog", HTMLDialogElement).addEventListener("close", () => {
+		const position = state.tasks?.position;
+		state.tasks = undefined;
+		document
+			.querySelector<HTMLElement>(
+				`[data-action=open-tasks][data-position="${position}"]`,
+			)
+			?.focus();
 	});
 
 	document.addEventListener("input", (event) => {
@@ -682,6 +755,7 @@ async function start(): Promise<void> {
 		olderChat: false,
 		coachWaiting: false,
 		tab: "profile",
+		tasks: undefined,
 	};
 	const problem =
 		state.profile === undefined

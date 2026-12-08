@@ -125,6 +125,23 @@ describe("createApi (D32)", () => {
 		);
 	});
 
+	it("calls the task routes, with the task id encoded (D37)", async () => {
+		const { api, sent } = fakeFetch(500, {});
+
+		await api.stepTasks(profile.id, 2);
+		await api.setTask(profile.id, "docker-write-dockerfile", true);
+		await api.setTask(profile.id, "a/b", false);
+
+		const p = `/profiles/${profile.id}`;
+		expect(sent.map((s) => [`${s.init.method} ${s.url}`, s.init.body])).toEqual(
+			[
+				[`GET ${p}/path/steps/2/tasks`, undefined],
+				[`PUT ${p}/tasks/docker-write-dockerfile`, '{"done":true}'],
+				[`PUT ${p}/tasks/a%2Fb`, '{"done":false}'],
+			],
+		);
+	});
+
 	it("sends a message to the coach and reads its answer", async () => {
 		const answer = {
 			reply: "Linux is in your goal: press the button to confirm.",
