@@ -133,11 +133,7 @@ describe("createApi (D32)", () => {
 			meta: { source: "ai" },
 		};
 		const { api, sent } = fakeFetch(200, answer);
-		const message = {
-			message: "Skip Linux.",
-			history: [{ role: "user" as const, text: "Hi" }],
-			confirmedSkips: [],
-		};
+		const message = { message: "Skip Linux.", confirmedSkips: [] };
 
 		expect(await api.talk(profile.id, message)).toEqual({
 			ok: true,
@@ -151,6 +147,25 @@ describe("createApi (D32)", () => {
 					headers: { "content-type": "application/json" },
 					body: JSON.stringify(message),
 				},
+			},
+		]);
+	});
+
+	it("reads the saved chat and clears it (D36)", async () => {
+		const chat = {
+			turns: [{ role: "user", text: "Hi" }],
+			more: false,
+		};
+		const { api, sent } = fakeFetch(200, chat);
+
+		expect(await api.chat("a/b")).toEqual({ ok: true, value: chat });
+		await api.clearChat(profile.id);
+
+		expect(sent).toEqual([
+			{ url: "/profiles/a%2Fb/agent/messages", init: { method: "GET" } },
+			{
+				url: `/profiles/${profile.id}/agent/messages`,
+				init: { method: "DELETE" },
 			},
 		]);
 	});

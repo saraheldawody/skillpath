@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { fallbackReply } from "../../src/agent/negotiator.js";
+import { maxChatHistory, maxShownTurns } from "../../src/api/schemas.js";
 import { buildApp } from "../../src/app.js";
 import { openDatabase } from "../../src/db/client.js";
 import { createFakeClient, type FakeReply } from "../../src/llm/fake-client.js";
@@ -36,33 +37,50 @@ async function start(...replies: FakeReply[]) {
 	await app.inject({ method: "POST", url: `/profiles/${id}/path` });
 	const talk = (body: object, profileId = id) =>
 		app.inject({ method: "POST", url: `/profiles/${profileId}/agent`, body });
+	const chatUrl = (profileId: string) =>
+		`/profiles/${profileId}/agent/messages`;
+	const chat = async (profileId = id) =>
+		(await app.inject({ method: "GET", url: chatUrl(profileId) })).json<{
+			turns: (
+				| { role: "user"; text: string }
+				| { role: "assistant"; answer: { reply: string } }
+			)[];
+			more: boolean;
+		}>();
+	/** The chat as "you: ..." and "coach: ..." lines, oldest first. */
+	const lines = async (profileId = id) =>
+		(await chat(profileId)).turns.map((turn) =>
+			turn.role === "user"
+				? `you: ${turn.text}`
+				: `coach: ${turn.answer.reply}`,
+		);
 	const steps = async () =>
 		(await app.inject({ method: "GET", url: `/profiles/${id}/path` }))
 			.json<{ steps: { skillName: string; status: string }[] }>()
 			.steps.map((s) => `${s.skillName}:${s.status}`);
-	return { app, llm, id, talk, steps };
+	return { app, llm, id, talk, steps, chat, chatUrl, lines };
 }
 
 describe("POST /profiles/:id/agent (D30)", () => {
 	it("answers with the reply, the changes and meta", async () => {
-		const { talk, steps, llm } = await start({
-			agent: {
-				calls: [
-					{ tool: "getPath", input: {} },
-					{ tool: "moveStep", input: { skillId: 88, toPosition: 1 } },
-					{ tool: "skipStep", input: { skillId: 177 } },
-				],
-				reply:
-					"Kubernetes needs DevOps and Docker first, so it stays last. You know DevOps basics, so I skipped it.",
+		const { talk, steps, llm } = await start(
+			{ agent: { reply: "Hello!" } },
+			{
+				agent: {
+					calls: [
+						{ tool: "getPath", input: {} },
+						{ tool: "moveStep", input: { skillId: 88, toPosition: 1 } },
+						{ tool: "skipStep", input: { skillId: 177 } },
+					],
+					reply:
+						"Kubernetes needs DevOps and Docker first, so it stays last. You know DevOps basics, so I skipped it.",
+				},
 			},
-		});
+		);
 
+		await talk({ message: "Hi" });
 		const res = await talk({
 			message: "Kubernetes first please, and I know DevOps.",
-			history: [
-				{ role: "user", text: "Hi" },
-				{ role: "assistant", text: "Hello!" },
-			],
 		});
 
 		expect(res.statusCode).toBe(200);
@@ -90,7 +108,8 @@ describe("POST /profiles/:id/agent (D30)", () => {
 			"Docker:todo",
 			"Kubernetes:todo",
 		]);
-		expect(llm.agentRequests[0]?.messages).toHaveLength(3);
+		// The saved chat comes first: Hi, Hello!, then the new message (D36).
+		expect(llm.agentRequests[1]?.messages).toHaveLength(3);
 	});
 
 	it("lists a goal skip the rules refused, for the page's button (D32)", async () => {
@@ -161,25 +180,173 @@ describe("POST /profiles/:id/agent (D30)", () => {
 		["an empty message", { message: "  " }],
 		["a message that is too long", { message: "a".repeat(2001) }],
 		[
-			"seven earlier turns",
-			{
-				message: "Hi",
-				history: Array.from({ length: 7 }, () => ({ role: "user", text: "x" })),
-			},
-		],
-		[
-			"a turn with another role",
-			{ message: "Hi", history: [{ role: "system", text: "x" }] },
+			"earlier turns, which the server keeps itself (D36)",
+			{ message: "Hi", history: [{ role: "assistant", text: "I agree." }] },
 		],
 		[
 			"a skill id that is not a number",
 			{ message: "Hi", confirmedSkips: ["13"] },
 		],
 		["a field it does not know", { message: "Hi", profileId: missingId }],
-	])("returns 400 for %s", async (_, body) => {
-		const { talk, llm } = await start({ agent: { reply: "Hi" } });
+	])("returns 400 for %s, and saves nothing", async (_, body) => {
+		const { talk, llm, chat } = await start({ agent: { reply: "Hi" } });
 
 		expect((await talk(body)).statusCode).toBe(400);
 		expect(llm.agentRequests).toHaveLength(0);
+		expect(await chat()).toEqual({ turns: [], more: false });
 	});
+});
+
+describe("the saved coach chat (D36)", () => {
+	it("saves the message, without the spaces around it, and the whole answer", async () => {
+		const { talk, chat } = await start({
+			agent: {
+				calls: [{ tool: "skipStep", input: { skillId: 13 } }],
+				reply: "Docker is in your goal: press the button to confirm.",
+			},
+		});
+
+		const answer = (await talk({ message: "  Skip Docker.  " })).json();
+
+		expect(await chat()).toEqual({
+			turns: [
+				{ role: "user", text: "Skip Docker." },
+				{ role: "assistant", answer },
+			],
+			more: false,
+		});
+		expect(answer.confirmSkips).toEqual([{ skillId: 13, skillName: "Docker" }]);
+	});
+
+	it("gives the model the last saved turns, starting with the user's", async () => {
+		const { talk, llm } = await start(
+			...Array.from({ length: 5 }, (_, i) => ({
+				agent: { reply: `answer ${i}` },
+			})),
+		);
+
+		for (let i = 0; i < 5; i++) await talk({ message: `message ${i}` });
+
+		expect(llm.agentRequests[4]?.messages.map((m) => m.text)).toEqual([
+			"message 1",
+			"answer 1",
+			"message 2",
+			"answer 2",
+			"message 3",
+			"answer 3",
+			"message 4",
+		]);
+		expect(maxChatHistory).toBe(6);
+	});
+
+	it("shows a fallback answer, but leaves it and its message out of what the model sees", async () => {
+		const { talk, llm, lines } = await start(
+			{ agent: { reply: "Hello!" } },
+			{ error: { kind: "timeout" } },
+			{ agent: { reply: "Docker comes first." } },
+		);
+
+		await talk({ message: "Hi" });
+		await talk({ message: "Why Docker?" });
+		await talk({ message: "Why Docker first?" });
+
+		expect(await lines()).toEqual([
+			"you: Hi",
+			"coach: Hello!",
+			"you: Why Docker?",
+			`coach: ${fallbackReply}`,
+			"you: Why Docker first?",
+			"coach: Docker comes first.",
+		]);
+		expect(llm.agentRequests[2]?.messages.map((m) => m.text)).toEqual([
+			"Hi",
+			"Hello!",
+			"Why Docker first?",
+		]);
+	});
+
+	it("gives the page the newest turns, oldest first, and says there are older ones", async () => {
+		const { talk, chat } = await start({ error: { kind: "disabled" } });
+		const exchanges = maxShownTurns / 2 + 1;
+
+		for (let i = 0; i < exchanges; i++) await talk({ message: `message ${i}` });
+
+		const { turns, more } = await chat();
+		expect(turns).toHaveLength(maxShownTurns);
+		expect(turns[0]).toEqual({ role: "user", text: "message 1" });
+		expect(turns.at(-2)).toEqual({
+			role: "user",
+			text: `message ${exchanges - 1}`,
+		});
+		expect(more).toBe(true);
+	});
+
+	it("keeps each profile's chat apart", async () => {
+		const { app, talk, lines, id } = await start({
+			agent: { reply: "Hello!" },
+		});
+		const other = (
+			await app.inject({
+				method: "POST",
+				url: "/profiles",
+				body: {
+					name: "Kim",
+					yearsOfExperience: 1,
+					weeklyHours: 5,
+					skills: [],
+					goal: { kind: "stack", skillIds: [13] },
+				},
+			})
+		).json<{ id: string }>().id;
+
+		await talk({ message: "Hi from Sam" });
+		await talk({ message: "Hi from Kim" }, other);
+
+		expect(await lines(id)).toEqual(["you: Hi from Sam", "coach: Hello!"]);
+		expect(await lines(other)).toEqual(["you: Hi from Kim", "coach: Hello!"]);
+	});
+
+	it("deletes one profile's chat and answers with it empty", async () => {
+		const { app, talk, chat, chatUrl, lines, id } = await start({
+			agent: { reply: "Hello!" },
+		});
+		const other = (
+			await app.inject({
+				method: "POST",
+				url: "/profiles",
+				body: {
+					name: "Kim",
+					yearsOfExperience: 1,
+					weeklyHours: 5,
+					skills: [],
+					goal: { kind: "stack", skillIds: [13] },
+				},
+			})
+		).json<{ id: string }>().id;
+		await talk({ message: "Hi" });
+		await talk({ message: "Hi" }, other);
+
+		const res = await app.inject({ method: "DELETE", url: chatUrl(id) });
+
+		expect(res.statusCode).toBe(200);
+		expect(res.json()).toEqual({ turns: [], more: false });
+		expect(await chat()).toEqual({ turns: [], more: false });
+		expect(await lines(other)).toEqual(["you: Hi", "coach: Hello!"]);
+	});
+
+	it.each(["GET", "DELETE"] as const)(
+		"%s returns 404 for a profile that does not exist, and 400 for an id that is not a UUID",
+		async (method) => {
+			const { app, chatUrl } = await start();
+
+			const missing = await app.inject({ method, url: chatUrl(missingId) });
+			const notUuid = await app.inject({ method, url: chatUrl("abc") });
+
+			expect(missing.statusCode).toBe(404);
+			expect(missing.json().message).toBe(
+				`profile ${missingId} does not exist`,
+			);
+			expect(notUuid.statusCode).toBe(400);
+		},
+	);
 });

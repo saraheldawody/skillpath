@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { AgentAnswer } from "../../src/api/schemas.js";
-import {
-	type CoachTurn,
-	chatView,
-	confirmSkipMessage,
-	historyFor,
-} from "../../src/web/coach-view.js";
+import type { AgentAnswer, CoachTurn } from "../../src/api/schemas.js";
+import { chatView, confirmSkipMessage } from "../../src/web/coach-view.js";
 
 const answer = (more: Partial<AgentAnswer> = {}): AgentAnswer => ({
 	reply: "Docker needs Linux first.",
@@ -26,32 +21,17 @@ const skipButtons = (text: string) =>
 	text.match(/<button[^>]*data-action="confirm-skip"[^>]*>[^<]*<\/button>/g) ??
 	[];
 
-describe("historyFor (D30)", () => {
-	it("gives the last 6 turns, oldest first, with the coach's replies as text", () => {
-		const turns = [
-			said("1"),
-			answered({ reply: "2" }),
-			said("3"),
-			answered({ reply: "4" }),
-			said("5"),
-			answered({ reply: "6" }),
-			said("7"),
-			answered({ reply: "8" }),
-		];
-
-		expect(historyFor(turns)).toEqual([
-			{ role: "user", text: "3" },
-			{ role: "assistant", text: "4" },
-			{ role: "user", text: "5" },
-			{ role: "assistant", text: "6" },
-			{ role: "user", text: "7" },
-			{ role: "assistant", text: "8" },
-		]);
-		expect(historyFor([])).toEqual([]);
-	});
-});
-
 describe("chatView (D32)", () => {
+	it("says when the server has older turns than those shown (D36)", () => {
+		const turns = [said("Hi"), answered()];
+
+		expect(chatView(turns, false, true).text).toMatch(
+			/^<p><small>Older messages are not shown\.<\/small><\/p>\s*<p><strong>You:<\/strong> Hi/,
+		);
+		expect(chatView(turns, false).text).not.toContain("Older messages");
+		expect(chatView(turns, false, false).text).not.toContain("Older messages");
+	});
+
 	it("shows each turn, the user's words and the coach's, escaped", () => {
 		const view = chatView(
 			[said("Why <Docker>?"), answered({ reply: "It needs <Linux>." })],

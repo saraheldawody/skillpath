@@ -1,31 +1,10 @@
-import {
-	type AgentAnswer,
-	type AgentMessage,
-	maxChatHistory,
-} from "../api/schemas.js";
+import type { AgentAnswer, CoachTurn } from "../api/schemas.js";
 import { html, type SafeHtml } from "./html.js";
 
 // The coach chat (D30, D32): the turns so far, what each answer changed, and
-// a button for each goal skip the coach asked the user to confirm. Pure: the
+// a button for each goal skip the coach asked the user to confirm. The
+// server saves the chat (D36), so the turns are the ones it sent. Pure: the
 // page's buttons are named by data-action, and app.ts handles them.
-
-/** A turn of the chat as the page keeps it: the user's words, or the coach's answer. */
-export type CoachTurn =
-	| { readonly role: "user"; readonly text: string }
-	| { readonly role: "assistant"; readonly answer: AgentAnswer };
-
-/** The last turns to send with a new message, oldest first. */
-export function historyFor(
-	turns: readonly CoachTurn[],
-): NonNullable<AgentMessage["history"]> {
-	return turns
-		.slice(-maxChatHistory)
-		.map((turn) =>
-			turn.role === "user"
-				? { role: "user", text: turn.text }
-				: { role: "assistant", text: turn.answer.reply },
-		);
-}
 
 /** What the "Yes, skip" button sends, with the skill's id in confirmedSkips (D28). */
 export const confirmSkipMessage = (skillName: string): string =>
@@ -63,12 +42,17 @@ function turnView(turn: CoachTurn, isLast: boolean, waiting: boolean) {
 </article>`;
 }
 
-/** The chat so far, and a line while the coach is answering. */
+/**
+ * The chat so far, and a line while the coach is answering. `older` says the
+ * server has older turns than these (D36).
+ */
 export function chatView(
 	turns: readonly CoachTurn[],
 	waiting: boolean,
+	older = false,
 ): SafeHtml {
 	const last = turns.length - 1;
-	return html`${turns.map((turn, i) => turnView(turn, i === last, waiting))}
+	return html`${older && html`<p><small>Older messages are not shown.</small></p>`}
+${turns.map((turn, i) => turnView(turn, i === last, waiting))}
 ${waiting && html`<p aria-busy="true">The coach is answering…</p>`}`;
 }

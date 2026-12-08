@@ -173,6 +173,19 @@ describe("the page (D32)", () => {
 		}
 	});
 
+	it("has a quiet Clear chat button by Send, hidden until there is a chat, and a chat box that scrolls (D36)", async () => {
+		const html = await page();
+		const form = html.slice(
+			html.indexOf('<form id="coach-form">'),
+			html.indexOf("</form>", html.indexOf('<form id="coach-form">')),
+		);
+
+		expect(form).toMatch(
+			/<button type="submit">Send<\/button>\s*<button type="button" class="quiet" data-action="clear-chat" hidden>Clear chat<\/button>/,
+		);
+		expect(html).toMatch(/#coach-log \{[^}]*max-height:[^}]*overflow-y: auto;/);
+	});
+
 	it("keeps the AI badge above the tabs, so every tab shows it", async () => {
 		const html = await page();
 

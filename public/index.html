@@ -47,6 +47,8 @@
 			font-weight: 600;
 		}
 		[role="tablist"] [role="tab"][aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+		/* The saved coach chat (D36) scrolls in its own box, so the message box stays near. */
+		#coach-log { max-height: 60vh; overflow-y: auto; margin-bottom: var(--pico-spacing); }
 		/* The profile form (D34): each group a card, its legend a title inside the card. */
 		fieldset.card {
 			margin-bottom: var(--pico-block-spacing-vertical);
@@ -152,6 +154,7 @@
 				<textarea name="message" rows="3" maxlength="2000" aria-label="Message to the coach"
 					placeholder="For example: I use Linux at work. Do I need that step?"></textarea>
 				<button type="submit">Send</button>
+				<button type="button" class="quiet" data-action="clear-chat" hidden>Clear chat</button>
 				<small>Ctrl+Enter sends too.</small>
 				<p id="coach-message" role="status"></p>
 			</form>

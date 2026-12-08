@@ -6,7 +6,9 @@ import {
 	agentAnswerSchema,
 	aiStatusSchema,
 	type Catalog,
+	type CoachChat,
 	catalogSchema,
+	coachChatSchema,
 	type GapItem,
 	type GoalUnderstanding,
 	gapSchema,
@@ -189,12 +191,18 @@ export function createApi(fetchFn: FetchLike) {
 			call("POST", `${stepUrl(pathId, position)}/skip`, markedPathSchema, {
 				confirm,
 			}),
-		/** A message to the coach; it may change the path (D30). */
+		/** A message to the coach; it may change the path (D30). The server saves both (D36). */
 		talk: (
 			id: string,
 			message: AgentMessage,
 		): Promise<ApiResult<AgentAnswer>> =>
 			call("POST", `${profileUrl(id)}/agent`, agentAnswerSchema, message),
+		/** The saved chat: the newest turns, oldest first (D36). */
+		chat: (id: string): Promise<ApiResult<CoachChat>> =>
+			call("GET", `${profileUrl(id)}/agent/messages`, coachChatSchema),
+		/** Deletes the saved chat, and gives it back empty (D36). */
+		clearChat: (id: string): Promise<ApiResult<CoachChat>> =>
+			call("DELETE", `${profileUrl(id)}/agent/messages`, coachChatSchema),
 	};
 }
 

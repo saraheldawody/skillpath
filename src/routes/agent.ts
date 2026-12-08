@@ -1,6 +1,11 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { createNegotiator } from "../agent/negotiator.js";
-import { agentAnswerSchema, agentMessageSchema } from "../api/schemas.js";
+import {
+	agentAnswerSchema,
+	agentMessageSchema,
+	coachChatSchema,
+} from "../api/schemas.js";
+import { clearChat, getChat, saveExchange } from "../db/chat.js";
 import type { Db } from "../db/client.js";
 import { getProfile } from "../db/profiles.js";
 import type { Dataset } from "../domain/data.js";
@@ -14,8 +19,13 @@ export const agentRoutes: FastifyPluginAsyncZod<AgentRoutesOptions> = async (
 	deps,
 ) => {
 	const negotiate = createNegotiator(deps);
+	const { db } = deps;
 
-	/** The user's message to the path negotiator, with the last turns of the chat. */
+	/**
+	 * The user's message to the path negotiator. The server reads the earlier
+	 * turns from the saved chat, and saves the message and the answer together
+	 * once the agent has answered (D36).
+	 */
 	app.post(
 		"/profiles/:id/agent",
 		{
@@ -27,10 +37,55 @@ export const agentRoutes: FastifyPluginAsyncZod<AgentRoutesOptions> = async (
 		},
 		async (request, reply) => {
 			const { id } = request.params;
-			if (getProfile(deps.db, id) === undefined) {
+			if (getProfile(db, id) === undefined) {
 				return reply.code(404).send(notFound(id));
 			}
-			return negotiate({ profileId: id, ...request.body });
+			const { message, confirmedSkips } = request.body;
+			const answer = await negotiate({
+				profileId: id,
+				message,
+				history: getChat(db, id).turns,
+				confirmedSkips,
+			});
+			saveExchange(db, id, message, answer);
+			return answer;
+		},
+	);
+
+	/** The saved chat for the page: the newest turns, oldest first (D36). */
+	app.get(
+		"/profiles/:id/agent/messages",
+		{
+			schema: {
+				params: profileParams,
+				response: { 200: coachChatSchema, 404: notFoundSchema },
+			},
+		},
+		async (request, reply) => {
+			const { id } = request.params;
+			if (getProfile(db, id) === undefined) {
+				return reply.code(404).send(notFound(id));
+			}
+			return getChat(db, id);
+		},
+	);
+
+	/** Deletes the whole chat; answers with the chat, now empty (D36). */
+	app.delete(
+		"/profiles/:id/agent/messages",
+		{
+			schema: {
+				params: profileParams,
+				response: { 200: coachChatSchema, 404: notFoundSchema },
+			},
+		},
+		async (request, reply) => {
+			const { id } = request.params;
+			if (getProfile(db, id) === undefined) {
+				return reply.code(404).send(notFound(id));
+			}
+			clearChat(db, id);
+			return getChat(db, id);
 		},
 	);
 };

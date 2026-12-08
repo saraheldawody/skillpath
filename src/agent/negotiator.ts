@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { maxChatHistory, maxChatText } from "../api/schemas.js";
+import { type CoachTurn, maxChatHistory, maxChatText } from "../api/schemas.js";
 import type { FallbackMeta } from "../domain/ai-meta.js";
 import { defaultTargetLevel } from "../domain/gap.js";
 import { buildGraph } from "../domain/graph.js";
@@ -73,8 +73,11 @@ const changeInput = z.object({
 export type NegotiateRequest = {
 	readonly profileId: string;
 	readonly message: string;
-	/** Earlier turns, oldest first; only the last maxChatHistory are sent. */
-	readonly history: readonly ChatTurn[];
+	/**
+	 * The saved chat, oldest first (D36). The model sees at most the last
+	 * maxChatHistory turns, without fallback answers.
+	 */
+	readonly history: readonly CoachTurn[];
 	/** Goal skills the user confirmed skipping with the screen's button (D28). */
 	readonly confirmedSkips: readonly number[];
 };
@@ -208,9 +211,26 @@ export function createNegotiator(deps: AgentToolDeps) {
 	};
 }
 
-/** The last maxChatHistory turns, starting with the user's, as the model expects. */
-function chatHistory(history: readonly ChatTurn[]): ChatTurn[] {
-	const recent = history.slice(-maxChatHistory);
+/**
+ * The saved turns the model sees: the last maxChatHistory, starting with the
+ * user's, as the model expects. A fallback answer is not the model's, and the
+ * message it answered got no real answer, so both are left out (D36).
+ */
+function chatHistory(history: readonly CoachTurn[]): ChatTurn[] {
+	const turns: ChatTurn[] = [];
+	history.forEach((turn, i) => {
+		if (turn.role === "assistant") {
+			if (turn.answer.meta.source === "ai") {
+				turns.push({ role: "assistant", text: turn.answer.reply });
+			}
+			return;
+		}
+		const next = history[i + 1];
+		const unanswered =
+			next?.role === "assistant" && next.answer.meta.source === "fallback";
+		if (!unanswered) turns.push({ role: "user", text: turn.text });
+	});
+	const recent = turns.slice(-maxChatHistory);
 	const firstUser = recent.findIndex((turn) => turn.role === "user");
 	return firstUser === -1 ? [] : recent.slice(firstUser);
 }

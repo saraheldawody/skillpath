@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
 	check,
+	index,
 	integer,
 	sqliteTable,
 	text,
@@ -181,5 +182,40 @@ export const pathSteps = sqliteTable(
 					AND coalesce(${t.plannedHours}, 0) > ${t.hours} AND ${t.hours} * 2 >= ${t.plannedHours})`,
 		),
 		uniqueIndex("path_steps_path_position_unique").on(t.pathId, t.position),
+	],
+);
+
+/** Who wrote a turn of the coach chat (D36). */
+export const chatRoles = ["user", "assistant"] as const;
+
+/** The coach chat, saved so the server owns its history (D36). */
+export const coachTurns = sqliteTable(
+	"coach_turns",
+	{
+		// Also the chat's order: created_at counts whole seconds only.
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		profileId: text("profile_id")
+			.notNull()
+			.references(() => profiles.id, { onDelete: "cascade" }),
+		role: text("role", { enum: chatRoles }).notNull(),
+		// The user's message, or the coach's reply.
+		text: text("text").notNull(),
+		// The rest of a coach answer: changes, confirmSkips and meta, checked
+		// with the answer schema when read. Empty for the user's turns.
+		answer: text("answer", { mode: "json" }).$type<unknown>(),
+		createdAt: integer("created_at", { mode: "timestamp" })
+			.notNull()
+			.default(sql`(unixepoch())`),
+	},
+	(t) => [
+		check("coach_turns_role_values", sql`${t.role} IN (${sqlList(chatRoles)})`),
+		check("coach_turns_text_length", sql`length(${t.text}) BETWEEN 1 AND 2000`),
+		check(
+			"coach_turns_answer_fields",
+			// IS and coalesce matter, as in path_steps_tip_fields: a NULL check passes.
+			sql`(${t.role} IS 'user' AND ${t.answer} IS NULL)
+				OR (${t.role} IS 'assistant' AND json_valid(coalesce(${t.answer}, '')))`,
+		),
+		index("coach_turns_profile_order").on(t.profileId, t.id),
 	],
 );

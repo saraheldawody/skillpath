@@ -1,17 +1,13 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { conflictSchema } from "../../src/api/schemas.js";
+import { conflictSchema, maxChatText } from "../../src/api/schemas.js";
 import { buildApp } from "../../src/app.js";
 import { openDatabase } from "../../src/db/client.js";
 import type { NewProfile } from "../../src/domain/profile.js";
 import { createFakeClient } from "../../src/llm/fake-client.js";
 import { loadDataset } from "../../src/load-data.js";
 import { createApi, type FetchLike } from "../../src/web/api.js";
-import {
-	type CoachTurn,
-	confirmSkipMessage,
-	historyFor,
-} from "../../src/web/coach-view.js";
+import { confirmSkipMessage } from "../../src/web/coach-view.js";
 
 // The page's API client against the real routes, through inject: the URLs,
 // methods and bodies it sends are the ones the server takes, and every
@@ -176,7 +172,7 @@ describe("the page's API client against the app (D32)", () => {
 	});
 });
 
-describe("the page's coach chat against the app (D32)", () => {
+describe("the page's coach chat against the app (D32, D36)", () => {
 	const newProfile: NewProfile = {
 		name: "Sam",
 		yearsOfExperience: 2,
@@ -203,17 +199,13 @@ describe("the page's coach chat against the app (D32)", () => {
 		);
 		const profile = value(await coach.createProfile(newProfile));
 		value(await coach.buildPath(profile.id));
-		const turns: CoachTurn[] = [];
 
 		const asked = value(
-			await coach.talk(profile.id, { message: "Skip Docker.", history: [] }),
+			await coach.talk(profile.id, { message: "Skip Docker." }),
 		);
-		turns.push({ role: "user", text: "Skip Docker." });
-		turns.push({ role: "assistant", answer: asked });
 		const confirmed = value(
 			await coach.talk(profile.id, {
 				message: confirmSkipMessage("Docker"),
-				history: historyFor(turns),
 				confirmedSkips: [13],
 			}),
 		);
@@ -232,27 +224,12 @@ describe("the page's coach chat against the app (D32)", () => {
 		);
 	});
 
-	it("gets the fallback with AI off, and the server takes the history the page sends", async () => {
+	it("gets the fallback with AI off, for a message as long as the server takes", async () => {
 		const profile = value(await api.createProfile(newProfile));
 		value(await api.buildPath(profile.id));
-		const long = "a".repeat(2000);
-		const turns: CoachTurn[] = Array.from({ length: 8 }, (_, i) =>
-			i % 2 === 0
-				? { role: "user", text: long }
-				: {
-						role: "assistant",
-						answer: {
-							reply: long,
-							changes: [],
-							confirmSkips: [],
-							meta: { source: "ai" },
-						},
-					},
-		);
 
 		const answer = await api.talk(profile.id, {
-			message: long,
-			history: historyFor(turns),
+			message: "a".repeat(maxChatText),
 		});
 
 		expect(answer).toEqual({
@@ -264,5 +241,31 @@ describe("the page's coach chat against the app (D32)", () => {
 				meta: { source: "fallback", note: "AI coach not available right now" },
 			},
 		});
+	});
+
+	it("gets the saved chat back, as a reload would, and clears it (D36)", async () => {
+		const coach = clientFor({ agent: { reply: "Docker needs Linux first." } });
+		const profile = value(await coach.createProfile(newProfile));
+		value(await coach.buildPath(profile.id));
+		expect(value(await coach.chat(profile.id))).toEqual({
+			turns: [],
+			more: false,
+		});
+
+		const answer = value(
+			await coach.talk(profile.id, { message: "Why Docker first?" }),
+		);
+		const saved = value(await coach.chat(profile.id));
+		const cleared = value(await coach.clearChat(profile.id));
+
+		expect(saved).toEqual({
+			turns: [
+				{ role: "user", text: "Why Docker first?" },
+				{ role: "assistant", answer },
+			],
+			more: false,
+		});
+		expect(cleared).toEqual({ turns: [], more: false });
+		expect(value(await coach.chat(profile.id)).turns).toEqual([]);
 	});
 });

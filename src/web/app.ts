@@ -1,6 +1,7 @@
 import type {
 	AiStatus,
 	Catalog,
+	CoachTurn,
 	GapItem,
 	NamedPath,
 	ReplanDiff,
@@ -9,12 +10,7 @@ import { conflictSchema } from "../api/schemas.js";
 import type { AiMeta } from "../domain/ai-meta.js";
 import type { Profile } from "../domain/profile.js";
 import { createApi } from "./api.js";
-import {
-	type CoachTurn,
-	chatView,
-	confirmSkipMessage,
-	historyFor,
-} from "./coach-view.js";
+import { chatView, confirmSkipMessage } from "./coach-view.js";
 import { html, type SafeHtml } from "./html.js";
 import { diffView, gapView, hoursNote, pathView } from "./path-view.js";
 import {
@@ -64,8 +60,10 @@ type State = {
 	 * week (D35); cleared when the path changes otherwise.
 	 */
 	diff: { steps: ReplanDiff; hours: string | undefined } | undefined;
-	/** The coach chat, kept only in this page (D32). */
+	/** The coach chat the server saved (D36), and the turns sent since. */
 	chat: CoachTurn[];
+	/** True when the server has older turns than those in chat. */
+	olderChat: boolean;
 	/** True while the coach is answering. */
 	coachWaiting: boolean;
 	/** The tab shown (D33). */
@@ -120,10 +118,17 @@ function renderPart<T>(
 }
 
 function renderCoach(state: State): void {
-	show(
-		find("#coach-log", HTMLElement),
-		chatView(state.chat, state.coachWaiting),
-	);
+	const log = find("#coach-log", HTMLElement);
+	show(log, chatView(state.chat, state.coachWaiting, state.olderChat));
+	find("[data-action=clear-chat]", HTMLElement).hidden =
+		state.chat.length === 0 || state.coachWaiting;
+	scrollChatToEnd();
+}
+
+/** The chat scrolls in its own box (D36): show its newest turn. */
+function scrollChatToEnd(): void {
+	const log = find("#coach-log", HTMLElement);
+	log.scrollTop = log.scrollHeight;
 }
 
 /**
@@ -156,6 +161,8 @@ function openTab(state: State, wanted: Tab, focus = false): void {
 	state.tab = chosenTab(wanted, state.profile !== undefined);
 	history.replaceState(null, "", `#${state.tab}`);
 	renderTabs(state);
+	// A hidden box has no height, so the chat scrolls once its tab shows.
+	if (state.tab === "coach") scrollChatToEnd();
 	const button = find(`#tab-${state.tab}`, HTMLButtonElement);
 	button.scrollIntoView({ block: "nearest" });
 	if (focus) button.focus();
@@ -263,6 +270,7 @@ function newProfile(state: State): void {
 		path: undefined,
 		diff: undefined,
 		chat: [],
+		olderChat: false,
 	});
 	renderProfile(state);
 	renderPlan(state);
@@ -440,8 +448,9 @@ async function reloadPlan(state: State, id: string): Promise<Problem> {
 }
 
 /**
- * Sends a message to the coach with the last turns of the chat (D30). The
- * message shows at once; if the server does not answer, it is taken back.
+ * Sends a message to the coach (D30); the server adds the earlier turns and
+ * saves the message with the answer (D36). The message shows at once; if the
+ * server does not answer, it is taken back, as the server saved nothing.
  * Says whether the coach answered.
  */
 async function sendChat(
@@ -451,13 +460,12 @@ async function sendChat(
 ): Promise<boolean> {
 	if (state.profile === undefined) return false;
 	const id = state.profile.id;
-	const history = historyFor(state.chat);
 	const turn: CoachTurn = { role: "user", text: message };
 	state.chat.push(turn);
 	state.coachWaiting = true;
 	say("coach", "");
 	renderCoach(state);
-	const answer = await api.talk(id, { message, history, confirmedSkips });
+	const answer = await api.talk(id, { message, confirmedSkips });
 	state.coachWaiting = false;
 	if (!answer.ok) {
 		state.chat = state.chat.filter((t) => t !== turn);
@@ -485,6 +493,27 @@ async function talkToCoach(state: State, fields: FormData): Promise<void> {
 	} finally {
 		box.readOnly = false;
 	}
+}
+
+/** The saved chat, when the page opens on a profile (D36). */
+async function loadChat(state: State, id: string): Promise<Problem> {
+	const chat = await api.chat(id);
+	if (!chat.ok) return `The chat could not be loaded: ${chat.message}.`;
+	state.chat = chat.value.turns;
+	state.olderChat = chat.value.more;
+	return undefined;
+}
+
+/** Clear chat: the server deletes the saved chat, after the user says so (D36). */
+async function clearCoachChat(state: State): Promise<void> {
+	if (state.profile === undefined) return;
+	if (!window.confirm("Clear the whole chat with the coach?")) return;
+	const chat = await api.clearChat(state.profile.id);
+	if (!chat.ok) return say("coach", chat.message);
+	state.chat = chat.value.turns;
+	state.olderChat = chat.value.more;
+	renderCoach(state);
+	say("coach", "The chat is cleared.");
 }
 
 /** The "Yes, skip" button: the next message carries the user's confirmation (D28). */
@@ -527,6 +556,7 @@ function listen(state: State): void {
 		"step-done": (el) => markStep(state, numberIn(el, "position"), "done"),
 		"step-skip": (el) => markStep(state, numberIn(el, "position"), "skip"),
 		"confirm-skip": (el) => confirmSkip(state, numberIn(el, "skillId")),
+		"clear-chat": () => clearCoachChat(state),
 	};
 
 	document.addEventListener("click", (event) => {
@@ -631,6 +661,7 @@ async function start(): Promise<void> {
 		path: undefined,
 		diff: undefined,
 		chat: [],
+		olderChat: false,
 		coachWaiting: false,
 		tab: "profile",
 	};
@@ -638,11 +669,16 @@ async function start(): Promise<void> {
 		state.profile === undefined
 			? undefined
 			: await loadPlan(state, state.profile.id, false);
+	const chatProblem =
+		state.profile === undefined
+			? undefined
+			: await loadChat(state, state.profile.id);
 	renderBadge(state);
 	renderProfile(state);
 	renderPlan(state);
 	// The tab in the address, unless loading failed: then Profile, with the problem.
 	if (problem !== undefined) say("profile", problem);
+	if (chatProblem !== undefined) say("coach", chatProblem);
 	openTab(
 		state,
 		problem === undefined

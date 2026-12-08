@@ -98,24 +98,19 @@ export const conflictSchema = z.strictObject({
 	kind: z.enum(["breaks-order", "needs-confirmation"]),
 });
 
-/** Earlier turns sent with a chat message (D30). */
+/** Earlier turns of the saved chat the model sees with a new message (D30, D36). */
 export const maxChatHistory = 6;
 /** The longest chat message or reply, in characters; a project goal's limit too. */
 export const maxChatText = 2000;
+/** The newest turns of the saved chat the page gets (D36). */
+export const maxShownTurns = 50;
 
-/** A message to the coach, with the last turns of the chat (D30, D32). */
+/**
+ * A message to the coach (D30). The server keeps the chat and reads the
+ * earlier turns itself (D36), so the page sends no history.
+ */
 export const agentMessageSchema = z.strictObject({
 	message: z.string().trim().min(1).max(maxChatText),
-	/** The last turns of the chat, oldest first. */
-	history: z
-		.array(
-			z.strictObject({
-				role: z.enum(["user", "assistant"]),
-				text: z.string().trim().min(1).max(maxChatText),
-			}),
-		)
-		.max(maxChatHistory)
-		.default([]),
 	/** Goal skills, by id, the user confirmed skipping with the screen's button (D28). */
 	confirmedSkips: z.array(field.skillId).max(20).default([]),
 });
@@ -149,3 +144,19 @@ export const agentAnswerSchema = z.strictObject({
 
 export type AgentAnswer = z.infer<typeof agentAnswerSchema>;
 export type AgentChange = AgentAnswer["changes"][number];
+
+/** A turn of the saved chat (D36): the user's words, or the coach's whole answer. */
+export const coachTurnSchema = z.discriminatedUnion("role", [
+	z.strictObject({ role: z.literal("user"), text: z.string().min(1) }),
+	z.strictObject({ role: z.literal("assistant"), answer: agentAnswerSchema }),
+]);
+
+export type CoachTurn = z.infer<typeof coachTurnSchema>;
+
+/** The saved chat for the page: the newest turns, oldest first, and whether older ones exist. */
+export const coachChatSchema = z.strictObject({
+	turns: z.array(coachTurnSchema).max(maxShownTurns),
+	more: z.boolean(),
+});
+
+export type CoachChat = z.infer<typeof coachChatSchema>;

@@ -5,7 +5,7 @@ import {
 	maxAgentSteps,
 	type NegotiateRequest,
 } from "../../src/agent/negotiator.js";
-import { maxChatText } from "../../src/api/schemas.js";
+import { type CoachTurn, maxChatText } from "../../src/api/schemas.js";
 import { openDatabase } from "../../src/db/client.js";
 import { getLatestPath } from "../../src/db/paths.js";
 import { createProfile } from "../../src/db/profiles.js";
@@ -53,6 +53,21 @@ async function setup(first: FakeReply, ...rest: FakeReply[]) {
 }
 
 const agent = (script: AgentScript): FakeReply => ({ agent: script });
+
+/** Saved turns (D36): the user's words, and the coach's answers, by AI or the fallback. */
+const you = (text: string): CoachTurn => ({ role: "user", text });
+const coach = (reply: string, source: "ai" | "fallback" = "ai"): CoachTurn => ({
+	role: "assistant",
+	answer: {
+		reply,
+		changes: [],
+		confirmSkips: [],
+		meta:
+			source === "ai"
+				? { source: "ai" }
+				: { source: "fallback", note: "AI coach not available right now" },
+	},
+});
 const asIs = [
 	"Git:todo",
 	"DevOps:todo",
@@ -66,11 +81,7 @@ describe("createNegotiator (D30)", () => {
 		const { llm, ask } = await setup(agent({ reply: "Hi." }));
 
 		await ask("Why is Docker before Kubernetes?", {
-			history: [
-				{ role: "assistant", text: "Welcome back." },
-				{ role: "user", text: "Hi" },
-				{ role: "assistant", text: "Hello!" },
-			],
+			history: [coach("Welcome back."), you("Hi"), coach("Hello!")],
 		});
 
 		const request = llm.agentRequests[0];
@@ -124,6 +135,27 @@ describe("createNegotiator (D30)", () => {
 			"turn 6",
 			"turn 7",
 			"Now?",
+		]);
+	});
+
+	it("leaves out fallback answers and the messages they answered (D36)", async () => {
+		const { llm, ask } = await setup(agent({ reply: "Hi." }));
+
+		await ask("And now?", {
+			history: [
+				you("Hi"),
+				coach(fallbackReply, "fallback"),
+				you("Hello?"),
+				coach("Hello!"),
+				you("Why Docker?"),
+				coach(fallbackReply, "fallback"),
+			],
+		});
+
+		expect(llm.agentRequests[0]?.messages).toEqual([
+			{ role: "user", text: "Hello?" },
+			{ role: "assistant", text: "Hello!" },
+			{ role: "user", text: "And now?" },
 		]);
 	});
 
