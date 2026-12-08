@@ -7,6 +7,7 @@ import type {
 	Standup,
 } from "../api/schemas.js";
 import { defaultTargetLevel, type GapReason } from "../domain/gap.js";
+import { type StepStatus, settableStatuses } from "../domain/path.js";
 import { nextStep, summary } from "../domain/progress.js";
 import { listNames } from "../domain/text.js";
 import { html, type SafeHtml } from "./html.js";
@@ -63,18 +64,45 @@ function tipView(step: NamedStep): SafeHtml {
 		: html`<br><small>AI tip: ${tip.reason} (skipped)</small>`;
 }
 
-/** Done and Skip for a step; the one that matches its status is off. */
-function stepButtons(step: NamedStep): SafeHtml {
-	return html`<button type="button" data-action="step-done" data-position="${step.position}" ${step.status === "done" && html`disabled`}>Done</button>
-<button type="button" data-action="step-skip" data-position="${step.position}" ${step.status === "skipped" && html`disabled`}>Skip</button>`;
+/** The Skip button; it is off for a skipped step. */
+function skipButton(step: NamedStep): SafeHtml {
+	return html`<button type="button" data-action="step-skip" data-position="${step.position}" ${step.status === "skipped" && html`disabled`}>Skip</button>`;
 }
 
-const statusNames: Readonly<Record<NamedStep["status"], string>> = {
+/** A status in a sentence, such as "(was in progress)". */
+const statusNames: Readonly<Record<StepStatus, string>> = {
 	todo: "to do",
 	"in-progress": "in progress",
 	done: "done",
 	skipped: "skipped",
 };
+
+/** A status as a dropdown choice. */
+const statusChoices: Readonly<Record<StepStatus, string>> = {
+	todo: "To do",
+	"in-progress": "In progress",
+	done: "Done",
+	skipped: "Skipped",
+};
+
+/**
+ * The step's status as a dropdown (D40): To do, In progress and Done. A
+ * skipped step also shows Skipped, which cannot be picked again, as Skip
+ * asks first for a goal step (D28). app.ts saves a change.
+ */
+function statusSelect(
+	step: NamedStep,
+	label = `Status of ${step.skillName}`,
+): SafeHtml {
+	const choices: readonly StepStatus[] =
+		step.status === "skipped"
+			? [...settableStatuses, "skipped"]
+			: settableStatuses;
+	return html`<select name="step-status" data-position="${step.position}" aria-label="${label}">${choices.map(
+		(status) =>
+			html`<option value="${status}" ${status === step.status && html`selected`} ${status === "skipped" && html`disabled`}>${statusChoices[status]}</option>`,
+	)}</select>`;
+}
 
 /**
  * Today's task in standup mode (D38), with the step's task it is part of
@@ -92,7 +120,10 @@ export function standupView(today: Standup): SafeHtml {
 	return html`<p id="standup" tabindex="-1"><strong>Today, ${today.minutes} minutes:</strong> ${today.task}${partOf}${note}</p>`;
 }
 
-/** The next step, with Done, Skip and "I have 20 minutes", and today's task for that step (D38). */
+/**
+ * The next step, with its status dropdown (D40), Skip and "I have 20
+ * minutes", and today's task for that step (D38).
+ */
 function nextCard(
 	next: NamedStep | undefined,
 	today: Standup | undefined,
@@ -102,7 +133,8 @@ function nextCard(
 	}
 	return html`<article aria-label="Next step">
 	<p>Next step: <strong>${next.skillName}</strong>, level ${next.fromLevel} → ${next.toLevel}, ${next.hours} h${tipView(next)}</p>
-	${stepButtons(next)}
+	${statusSelect(next, `Status of the next step, ${next.skillName}`)}
+	${skipButton(next)}
 	<button type="button" class="quiet" data-action="standup">I have 20 minutes</button>
 	${today?.position === next.position && standupView(today)}
 </article>`;
@@ -127,8 +159,8 @@ export function pathView(path: NamedPath, today?: Standup): SafeHtml {
 	<td>${step.fromLevel} → ${step.toLevel}</td>
 	<td>${step.hours} h</td>
 	<td>${tasksCell(step)}</td>
-	<td>${statusNames[step.status]}</td>
-	<td>${stepButtons(step)}</td>
+	<td>${statusSelect(step)}</td>
+	<td>${skipButton(step)}</td>
 </tr>`,
 	);
 	return html`${nextCard(next, today)}
@@ -171,7 +203,7 @@ export function diffView(diff: ReplanDiff, hours?: string): SafeHtml {
 	const removed = diff.removed.map((item) =>
 		item.status === "todo"
 			? item.skillName
-			: `${item.skillName} (was ${item.status})`,
+			: `${item.skillName} (was ${statusNames[item.status]})`,
 	);
 	const hoursLine = hours !== undefined && html`<p>${hours}</p>`;
 	if (diff.added.length === 0 && diff.removed.length === 0) {

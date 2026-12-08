@@ -26,6 +26,7 @@ import {
 	standupSchema,
 	stepTasksSchema,
 } from "../api/schemas.js";
+import type { SettableStatus } from "../domain/path.js";
 import {
 	type About,
 	type Goal,
@@ -183,11 +184,15 @@ export function createApi(fetchFn: FetchLike) {
 		/** Builds the path again, keeping the work done, and says what changed (D26). */
 		replan: (id: string): Promise<ApiResult<ReplannedPath>> =>
 			call("POST", `${profileUrl(id)}/path/replan`, replannedPathSchema),
-		markDone: (
+		/** Sets a step to todo, in progress or done, from the status dropdown (D40). */
+		setStepStatus: (
 			pathId: string,
 			position: number,
+			status: SettableStatus,
 		): Promise<ApiResult<MarkedPath>> =>
-			call("POST", `${stepUrl(pathId, position)}/done`, markedPathSchema),
+			call("PUT", `${stepUrl(pathId, position)}/status`, markedPathSchema, {
+				status,
+			}),
 		/** Skips a step; a goal step needs confirm, else a 409 (D28). */
 		skipStep: (
 			pathId: string,

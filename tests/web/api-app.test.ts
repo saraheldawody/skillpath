@@ -86,7 +86,9 @@ describe("the page's API client against the app (D32)", () => {
 			value(await api.gap(profile.id)).map((item) => item.skillName),
 		).toEqual(["Docker", "DevOps", "Kubernetes"]);
 
-		const done = value(await api.markDone(built.id, 1));
+		const started = value(await api.setStepStatus(built.id, 1, "in-progress"));
+		expect(names(started.steps)[0]).toBe("DevOps:in-progress");
+		const done = value(await api.setStepStatus(built.id, 1, "done"));
 		expect(names(done.steps)[0]).toBe("DevOps:done");
 
 		// Docker is a goal skill: a 409 the page reads, then a confirmed skip.

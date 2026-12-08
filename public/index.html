@@ -23,6 +23,9 @@
 		#ai-badge[data-ai="on"] { background: #d1f2d9; color: #0f5323; }
 		#ai-badge[data-ai="off"] { background: #fdf0c4; color: #5c4400; }
 		td button { padding: 0.25rem 0.75rem; font-size: 0.875rem; }
+		/* A step's status dropdown (D40): only as wide as its choices, beside the buttons. */
+		select[name="step-status"] { width: auto; display: inline-block; margin-bottom: 0; }
+		td select[name="step-status"] { padding-block: 0.25rem; font-size: 0.875rem; }
 		tr[aria-current="step"] td { font-weight: 600; }
 		/* The tab bar (D33): a row of plain buttons over a line; the chosen one is underlined. */
 		[role="tablist"] {

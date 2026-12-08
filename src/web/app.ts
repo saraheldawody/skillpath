@@ -10,6 +10,7 @@ import type {
 } from "../api/schemas.js";
 import { conflictSchema } from "../api/schemas.js";
 import type { AiMeta } from "../domain/ai-meta.js";
+import { settableStatuses } from "../domain/path.js";
 import type { Profile } from "../domain/profile.js";
 import { aiCallsProblemView, aiCallsView } from "./ai-calls-view.js";
 import { createApi } from "./api.js";
@@ -425,18 +426,11 @@ async function removeGapSkill(state: State, skillId: number): Promise<void> {
 	);
 }
 
-/** Marks a step done, or skips it; a goal step is skipped only once the user confirms (D28). */
-async function markStep(
-	state: State,
-	position: number,
-	action: "done" | "skip",
-): Promise<void> {
+/** Skips a step; a goal step is skipped only once the user confirms (D28). */
+async function skipStep(state: State, position: number): Promise<void> {
 	const path = state.path;
 	if (path === undefined) return;
-	let marked =
-		action === "done"
-			? await api.markDone(path.id, position)
-			: await api.skipStep(path.id, position, false);
+	let marked = await api.skipStep(path.id, position, false);
 	if (!marked.ok) {
 		const conflict = conflictSchema.safeParse(marked.body);
 		const ask = conflict.success && conflict.data.kind === "needs-confirmation";
@@ -450,6 +444,40 @@ async function markStep(
 	state.path = marked.value;
 	state.diff = undefined;
 	renderPlan(state);
+}
+
+/**
+ * Saves the status picked in a step's dropdown (D40). The dropdown waits
+ * meanwhile; on an error it goes back and the path says why. The path is
+ * drawn again, so the focus goes back to the same dropdown, or to the
+ * step's row when the Next step card moved on.
+ */
+async function changeStatus(
+	state: State,
+	select: HTMLSelectElement,
+): Promise<void> {
+	const path = state.path;
+	const position = Number(select.dataset.position);
+	const step = path?.steps.find((s) => s.position === position);
+	const status = settableStatuses.find((s) => s === select.value);
+	if (path === undefined || step === undefined || status === undefined) return;
+	const inCard = select.closest("article") !== null;
+	select.disabled = true;
+	const answer = await api.setStepStatus(path.id, position, status);
+	if (!answer.ok) {
+		select.value = step.status;
+		select.disabled = false;
+		select.focus();
+		return say("path", answer.message);
+	}
+	state.path = answer.value;
+	state.diff = undefined;
+	renderPlan(state);
+	const at = `select[name=step-status][data-position="${position}"]`;
+	const again =
+		(inCard ? document.querySelector(`#path-body article ${at}`) : null) ??
+		document.querySelector(`#path-body tbody ${at}`);
+	if (again instanceof HTMLSelectElement) again.focus();
 }
 
 /** Fills the task popup from state: the step from the path, its tasks from the server (D37). */
@@ -668,8 +696,7 @@ function listen(state: State): void {
 		"use-role": (el) => useRole(el.dataset.roleId ?? ""),
 		"new-profile": () => newProfile(state),
 		"remove-gap-skill": (el) => removeGapSkill(state, numberIn(el, "skillId")),
-		"step-done": (el) => markStep(state, numberIn(el, "position"), "done"),
-		"step-skip": (el) => markStep(state, numberIn(el, "position"), "skip"),
+		"step-skip": (el) => skipStep(state, numberIn(el, "position")),
 		"open-tasks": (el) => openTasks(state, numberIn(el, "position")),
 		standup: () => standup(state),
 		"open-ai-calls": () => openAiCalls(),
@@ -698,6 +725,9 @@ function listen(state: State): void {
 		}
 		if (el instanceof HTMLInputElement && el.name === "task") {
 			void checkTask(state, el);
+		}
+		if (el instanceof HTMLSelectElement && el.name === "step-status") {
+			void changeStatus(state, el);
 		}
 	});
 

@@ -107,7 +107,7 @@ describe("createApi (D32)", () => {
 		await api.getPath(profile.id);
 		await api.buildPath(profile.id);
 		await api.replan(profile.id);
-		await api.markDone(pathId, 2);
+		await api.setStepStatus(pathId, 2, "in-progress");
 		await api.skipStep(pathId, 3, true);
 
 		const p = `/profiles/${profile.id}`;
@@ -119,7 +119,7 @@ describe("createApi (D32)", () => {
 				[`GET ${p}/path`, undefined],
 				[`POST ${p}/path`, undefined],
 				[`POST ${p}/path/replan`, undefined],
-				[`POST /paths/${pathId}/steps/2/done`, undefined],
+				[`PUT /paths/${pathId}/steps/2/status`, '{"status":"in-progress"}'],
 				[`POST /paths/${pathId}/steps/3/skip`, '{"confirm":true}'],
 			],
 		);

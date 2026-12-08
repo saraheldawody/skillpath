@@ -28,6 +28,13 @@ const buttons = (text: string, action: string) =>
 	text.match(new RegExp(`<button[^>]*data-action="${action}"[^>]*>`, "g")) ??
 	[];
 
+/** A status dropdown's choices: value:label, with * when chosen and ! when off. */
+const choices = (text: string) =>
+	[...text.matchAll(/<option value="([^"]+)"([^>]*)>([^<]+)<\/option>/g)].map(
+		([, value, attrs = "", label]) =>
+			`${value}:${label}${attrs.includes("selected") ? "*" : ""}${attrs.includes("disabled") ? "!" : ""}`,
+	);
+
 /** One table row per step, in order. */
 const rows = (text: string) =>
 	text.match(/<tr[ >](?:(?!<\/tr>).)*<\/tr>/gs)?.slice(1) ?? [];
@@ -161,9 +168,15 @@ describe("pathView (D32)", () => {
 		expect(card).toContain(
 			"Next step: <strong>Docker</strong>, level 1 → 3, 4 h",
 		);
-		expect(buttons(card, "step-done")).toEqual([
-			expect.stringContaining('data-position="2"'),
+		expect(card).toContain(
+			'<select name="step-status" data-position="2" aria-label="Status of the next step, Docker">',
+		);
+		expect(choices(card)).toEqual([
+			"todo:To do*",
+			"in-progress:In progress",
+			"done:Done",
 		]);
+		expect(buttons(card, "step-done")).toEqual([]);
 		expect(buttons(card, "step-skip")).toEqual([
 			expect.stringContaining('data-position="2"'),
 		]);
@@ -181,13 +194,15 @@ describe("pathView (D32)", () => {
 
 		expect(steps).toHaveLength(4);
 		expect(steps[0]).toMatch(
-			/<td>1<\/td>\s*<td>DevOps<\/td>\s*<td>0 → 2<\/td>\s*<td>16 h<\/td>\s*<td>.*?<\/td>\s*<td>done<\/td>/s,
+			/<td>1<\/td>\s*<td>DevOps<\/td>\s*<td>0 → 2<\/td>\s*<td>16 h<\/td>\s*<td>.*?<\/td>\s*<td><select name="step-status" data-position="1" aria-label="Status of DevOps">/s,
 		);
+		expect(choices(steps[0] ?? "")).toContain("done:Done*");
 		expect(steps[1]).toMatch(/^<tr aria-current="step">/);
 		expect(steps[2]).toMatch(
-			/<td>34 h<\/td>\s*<td><small>No tasks yet<\/small><\/td>\s*<td>to do<\/td>/,
+			/<td>34 h<\/td>\s*<td><small>No tasks yet<\/small><\/td>\s*<td><select name="step-status"/,
 		);
-		expect(steps[3]).toContain("<td>skipped</td>");
+		expect(choices(steps[2] ?? "")).toContain("todo:To do*");
+		expect(choices(steps[3] ?? "")).toContain("skipped:Skipped*!");
 		expect(steps.filter((row) => row.includes("aria-current"))).toHaveLength(1);
 	});
 
@@ -209,14 +224,40 @@ describe("pathView (D32)", () => {
 		expect(buttons(docker ?? "", "open-tasks")).toEqual([]);
 	});
 
-	it("turns off Done for a done step and Skip for a skipped one", () => {
-		const [devops, docker, , git] = rows(pathView(path).text);
+	it("has no Done button, and turns off Skip for a skipped step (D40)", () => {
+		const view = pathView(path).text;
+		const [devops, , , git] = rows(view);
 
-		expect(buttons(devops ?? "", "step-done")[0]).toContain("disabled");
+		expect(buttons(view, "step-done")).toEqual([]);
 		expect(buttons(devops ?? "", "step-skip")[0]).not.toContain("disabled");
-		expect(buttons(docker ?? "", "step-done")[0]).not.toContain("disabled");
 		expect(buttons(git ?? "", "step-skip")[0]).toContain("disabled");
-		expect(buttons(git ?? "", "step-done")[0]).not.toContain("disabled");
+	});
+
+	it("offers To do, In progress and Done in each step's dropdown, and Skipped only on a skipped step (D40)", () => {
+		const started = {
+			...path,
+			steps: path.steps.map((s) =>
+				s.position === 3 ? { ...s, status: "in-progress" as const } : s,
+			),
+		};
+		const [, docker, kubernetes, git] = rows(pathView(started).text);
+
+		expect(choices(docker ?? "")).toEqual([
+			"todo:To do*",
+			"in-progress:In progress",
+			"done:Done",
+		]);
+		expect(choices(kubernetes ?? "")).toEqual([
+			"todo:To do",
+			"in-progress:In progress*",
+			"done:Done",
+		]);
+		expect(choices(git ?? "")).toEqual([
+			"todo:To do",
+			"in-progress:In progress",
+			"done:Done",
+			"skipped:Skipped*!",
+		]);
 	});
 
 	it("shows the AI's tips: shorter hours, or a skip, with the reason (D21)", () => {
@@ -346,6 +387,7 @@ describe("diffView (D26)", () => {
 			removed: [
 				{ ...item("Kubernetes"), status: "todo" },
 				{ ...item("DevOps"), status: "done" },
+				{ ...item("Terraform"), status: "in-progress" },
 			],
 			kept: [item("Docker")],
 			keptDone: [item("Linux")],
@@ -353,7 +395,7 @@ describe("diffView (D26)", () => {
 
 		expect(view).toContain("<li>Added: Git and Bash</li>");
 		expect(view).toContain(
-			"<li>Removed: Kubernetes and DevOps (was done)</li>",
+			"<li>Removed: Kubernetes, DevOps (was done) and Terraform (was in progress)</li>",
 		);
 		expect(view).toContain("<li>Kept done: Linux</li>");
 	});
