@@ -3,13 +3,16 @@ import { pathResponseSchema, replannedPathSchema } from "../api/schemas.js";
 import type { Db } from "../db/client.js";
 import { getLatestPath } from "../db/paths.js";
 import { getProfile } from "../db/profiles.js";
-import type { Dataset } from "../domain/data.js";
+import { getDoneTaskIds } from "../db/tasks.js";
+import type { Dataset, Task } from "../domain/data.js";
 import { buildGraph, type SkillGraph } from "../domain/graph.js";
 import type { SavedPath } from "../domain/path.js";
 import type { Profile } from "../domain/profile.js";
+import { taskSummary } from "../domain/tasks.js";
 import type { LlmClient } from "../llm/client.js";
 import { createPlanner } from "../planner.js";
 import {
+	noPathYet,
 	notFound,
 	notFoundSchema,
 	profileParams,
@@ -18,12 +21,22 @@ import {
 
 export type PathRoutesOptions = { db: Db; dataset: Dataset; llm: LlmClient };
 
-export function withNames(path: SavedPath, graph: SkillGraph) {
+/** What a path needs to be shown: the skill names, and the tasks and which are done (D37). */
+export type PageInfo = Readonly<{
+	graph: SkillGraph;
+	tasks: readonly Task[];
+	doneIds: ReadonlySet<string>;
+}>;
+
+/** The path as the page gets it: each step with its skill's name and its task summary. */
+export function pathForPage(path: SavedPath, info: PageInfo) {
 	return {
 		...path,
 		steps: path.steps.map((step) => ({
 			...step,
-			skillName: graph.getSkill(step.skillId)?.name ?? `skill ${step.skillId}`,
+			skillName:
+				info.graph.getSkill(step.skillId)?.name ?? `skill ${step.skillId}`,
+			tasks: taskSummary(step, info.tasks, info.doneIds),
 		})),
 	};
 }
@@ -34,6 +47,12 @@ export const pathRoutes: FastifyPluginAsyncZod<PathRoutesOptions> = async (
 ) => {
 	const graph = buildGraph(dataset.skills);
 	const plan = createPlanner({ db, dataset, llm });
+	const forPage = (path: SavedPath, profileId: string) =>
+		pathForPage(path, {
+			graph,
+			tasks: dataset.tasks,
+			doneIds: getDoneTaskIds(db, profileId),
+		});
 
 	/** Plans and saves the path (D26, D27): undefined if the profile is gone, a 500 for bad data files. */
 	async function planAndSave(
@@ -43,7 +62,7 @@ export const pathRoutes: FastifyPluginAsyncZod<PathRoutesOptions> = async (
 		const planned = await plan(profile, previous);
 		if (planned === undefined) return undefined;
 		if (!planned.ok) throw serverError(planned.error);
-		return { path: withNames(planned.path, graph), diff: planned.diff };
+		return { path: forPage(planned.path, profile.id), diff: planned.diff };
 	}
 
 	/** Builds the path from scratch: a new version, every step todo. */
@@ -110,14 +129,8 @@ export const pathRoutes: FastifyPluginAsyncZod<PathRoutesOptions> = async (
 				return reply.code(404).send(notFound(id));
 			}
 			const path = getLatestPath(db, id);
-			if (path === undefined) {
-				return reply.code(404).send({
-					statusCode: 404,
-					error: "Not Found",
-					message: `profile ${id} has no path yet; POST /profiles/${id}/path builds one`,
-				});
-			}
-			return withNames(path, graph);
+			if (path === undefined) return reply.code(404).send(noPathYet(id));
+			return forPage(path, id);
 		},
 	);
 };

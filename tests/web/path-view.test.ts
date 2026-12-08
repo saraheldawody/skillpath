@@ -109,6 +109,7 @@ function step(
 		position,
 		status,
 		tip: null,
+		tasks: { done: 0, total: 0, percent: null, currentLevel: 0 },
 		...more,
 	};
 }

@@ -4,6 +4,7 @@ import * as field from "../domain/fields.js";
 import { gapItemSchema } from "../domain/gap.js";
 import { goalSkillSuggestionSchema } from "../domain/goal-skills.js";
 import { savedPathSchema, stepStatusSchema } from "../domain/path.js";
+import { taskStatuses } from "../domain/tasks.js";
 
 // Answers of the API that the page reads (D32). The routes answer with these
 // schemas and the page parses with them, so both sides agree. Pure Zod: the
@@ -44,9 +45,22 @@ export type GapItem = Gap["items"][number];
 export type Gap = z.infer<typeof gapSchema>;
 
 /** A saved path as the API sends it: each step also has the skill's name. */
+/** How many of a step's tasks are done (D37). percent is null for a step with no tasks. */
+export const taskSummarySchema = z.strictObject({
+	done: z.number().int().min(0),
+	total: z.number().int().min(0),
+	percent: z.number().int().min(0).max(100).nullable(),
+	currentLevel: field.currentLevel,
+});
+
+export type TaskSummary = z.infer<typeof taskSummarySchema>;
+
 export const pathResponseSchema = savedPathSchema.extend({
 	steps: z.array(
-		savedPathSchema.shape.steps.element.extend({ skillName: z.string() }),
+		savedPathSchema.shape.steps.element.extend({
+			skillName: z.string(),
+			tasks: taskSummarySchema,
+		}),
 	),
 });
 
@@ -96,6 +110,36 @@ export const conflictSchema = z.strictObject({
 	error: z.literal("Conflict"),
 	message: z.string(),
 	kind: z.enum(["breaks-order", "needs-confirmation"]),
+});
+
+/**
+ * A step's tasks, for the task popup (D37), with the step's status and
+ * summary, which checking a task can change.
+ */
+export const stepTasksSchema = z.strictObject({
+	position: z.number().int().min(1),
+	status: stepStatusSchema,
+	summary: taskSummarySchema,
+	tasks: z.array(
+		z.strictObject({
+			id: z.string(),
+			description: z.string(),
+			requiredLevel: field.level,
+			unlocksLevel: field.level,
+			status: z.enum(taskStatuses),
+		}),
+	),
+});
+
+export type StepTasks = z.infer<typeof stepTasksSchema>;
+export type StepTaskItem = StepTasks["tasks"][number];
+
+/** A task that needs a level the user has not reached yet (D37). */
+export const lockedTaskSchema = z.strictObject({
+	statusCode: z.literal(409),
+	error: z.literal("Conflict"),
+	message: z.string(),
+	kind: z.literal("locked"),
 });
 
 /** Earlier turns of the saved chat the model sees with a new message (D30, D36). */

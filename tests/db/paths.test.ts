@@ -339,6 +339,23 @@ describe("saveStepStatuses (D25)", () => {
 		});
 	});
 
+	it("stores no status when one of them cannot be stored", () => {
+		const saved = savePath(db, profileId, plan);
+		if (saved === undefined) throw new Error("not saved");
+		const statuses = ["done", "finished", "todo"] as const;
+
+		expect(() =>
+			saveStepStatuses(db, {
+				id: saved.id,
+				steps: saved.steps.map((step, i) => ({
+					...step,
+					status: (statuses[i] ?? "todo") as "done",
+				})),
+			}),
+		).toThrow();
+		expect(getPath(db, saved.id)).toEqual(saved);
+	});
+
 	it("leaves other paths as they are", () => {
 		const first = savePath(db, profileId, plan);
 		const second = savePath(db, profileId, plan);

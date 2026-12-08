@@ -15,7 +15,7 @@ import { pathSteps, paths, profiles } from "./schema.js";
 import { upgradeStoredGoal } from "./stored-goal.js";
 
 /** The database itself, or a transaction on it. */
-type Conn = Pick<Db, "select" | "insert" | "update">;
+export type Conn = Pick<Db, "select" | "insert" | "update">;
 
 /** A step to save. Without a status it starts as "todo"; without a tip it has none. */
 export type PlanStep = PathStep & {
@@ -120,20 +120,30 @@ export function saveStepStatuses(
 	db: Db,
 	path: Pick<SavedPath, "id" | "steps">,
 ): SavedPath | undefined {
-	return db.transaction((tx) => {
-		for (const step of path.steps) {
-			tx.update(pathSteps)
-				.set({ status: step.status })
-				.where(
-					and(
-						eq(pathSteps.pathId, path.id),
-						eq(pathSteps.position, step.position),
-					),
-				)
-				.run();
-		}
-		return readPath(tx, path.id);
-	});
+	return db.transaction((tx) => writeStepStatuses(tx, path));
+}
+
+/**
+ * saveStepStatuses without its own transaction, for a caller that saves
+ * more in the same one, such as a task change (D37).
+ */
+export function writeStepStatuses(
+	conn: Conn,
+	path: Pick<SavedPath, "id" | "steps">,
+): SavedPath | undefined {
+	for (const step of path.steps) {
+		conn
+			.update(pathSteps)
+			.set({ status: step.status })
+			.where(
+				and(
+					eq(pathSteps.pathId, path.id),
+					eq(pathSteps.position, step.position),
+				),
+			)
+			.run();
+	}
+	return readPath(conn, path.id);
 }
 
 /**

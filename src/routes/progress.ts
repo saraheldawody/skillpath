@@ -7,6 +7,7 @@ import {
 } from "../api/schemas.js";
 import type { Db } from "../db/client.js";
 import { getPath, saveStepOrder, saveStepStatuses } from "../db/paths.js";
+import { getDoneTaskIdsForPath } from "../db/tasks.js";
 import type { Dataset } from "../domain/data.js";
 import { buildGraph } from "../domain/graph.js";
 import type { SavedPath } from "../domain/path.js";
@@ -18,7 +19,7 @@ import {
 	skipStep,
 } from "../domain/path-edits.js";
 import { nextStep, summary } from "../domain/progress.js";
-import { withNames } from "./path.js";
+import { pathForPage } from "./path.js";
 import { badRequest, notFoundSchema, notFoundWith, pathId } from "./shared.js";
 
 export type ProgressRoutesOptions = { db: Db; dataset: Dataset };
@@ -57,9 +58,13 @@ export const progressRoutes: FastifyPluginAsyncZod<
 	const pathNotFound = (id: string) =>
 		notFoundWith(`path ${id} does not exist`);
 
-	/** The path with skill names, its next step and its summary. */
+	/** The path for the page, with its next step and its summary. */
 	function withProgress(path: SavedPath) {
-		const named = withNames(path, graph);
+		const named = pathForPage(path, {
+			graph,
+			tasks: dataset.tasks,
+			doneIds: getDoneTaskIdsForPath(db, path.id),
+		});
 		return { ...named, next: nextStep(named) ?? null, summary: summary(path) };
 	}
 

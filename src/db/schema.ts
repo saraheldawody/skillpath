@@ -219,3 +219,25 @@ export const coachTurns = sqliteTable(
 		index("coach_turns_profile_order").on(t.profileId, t.id),
 	],
 );
+
+/**
+ * The tasks a profile has done (D37). Kept per profile, not per path, so
+ * they survive a replan. A task id points into data/tasks.json, so like a
+ * skill id it has no foreign key; a row is there only while the task is done.
+ */
+export const taskProgress = sqliteTable(
+	"task_progress",
+	{
+		profileId: text("profile_id")
+			.notNull()
+			.references(() => profiles.id, { onDelete: "cascade" }),
+		taskId: text("task_id").notNull(),
+		completedAt: integer("completed_at", { mode: "timestamp" })
+			.notNull()
+			.default(sql`(unixepoch())`),
+	},
+	(t) => [
+		check("task_progress_task_id_not_empty", sql`length(${t.taskId}) > 0`),
+		uniqueIndex("task_progress_profile_task_unique").on(t.profileId, t.taskId),
+	],
+);

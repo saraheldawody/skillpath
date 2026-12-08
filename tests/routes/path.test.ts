@@ -93,6 +93,8 @@ describe("POST /profiles/:id/path", () => {
 			reason: "prerequisite",
 			status: "todo",
 			tip: null,
+			// DevOps has two tasks for level 1 -> 2, and no task unlocks level 1 (D37).
+			tasks: { done: 0, total: 2, percent: 0, currentLevel: 1 },
 		});
 		// DevOps 16 + Docker 24 + Kubernetes 45 = 85 hours, at 10 a week.
 		expect(body).toMatchObject({ totalHours: 85, weeks: 9, weeklyHours: 10 });

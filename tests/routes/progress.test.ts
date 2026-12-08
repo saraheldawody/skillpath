@@ -311,6 +311,7 @@ describe("GET /paths/:id/next", () => {
 				reason: "prerequisite",
 				status: "todo",
 				tip: null,
+				tasks: { done: 0, total: 2, percent: 0, currentLevel: 1 },
 			},
 			summary: { percentDone: 0, hoursLeft: 85, weeksLeft: 9 },
 		});

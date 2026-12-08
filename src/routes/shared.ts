@@ -23,6 +23,13 @@ export function notFound(id: string) {
 	return notFoundWith(`profile ${id} does not exist`);
 }
 
+/** The 404 for a profile that has no path yet. */
+export function noPathYet(id: string) {
+	return notFoundWith(
+		`profile ${id} has no path yet; POST /profiles/${id}/path builds one`,
+	);
+}
+
 /**
  * A 400 for a body that is valid on its own but not for this profile.
  * Fastify sends it in the same shape as its own validation errors.
