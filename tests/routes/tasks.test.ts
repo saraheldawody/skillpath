@@ -99,24 +99,24 @@ describe("GET /profiles/:id/path with tasks (D37)", () => {
 		]);
 	});
 
-	it("gives percent null to a step whose skill has no tasks", async () => {
-		const { app } = await startWithPath();
-		const profile = await app.inject({
+	it("gives percent null to a step with no tasks: one that ends at level 1", async () => {
+		// Every skill has tasks, but no task can unlock level 1.
+		const { app, profileId } = await startWithPath();
+		await app.inject({
 			method: "POST",
-			url: "/profiles",
-			body: { ...newProfile, goal: { kind: "stack", skillIds: [26] } },
+			url: `/profiles/${profileId}/gap/skills`,
+			body: { skillId: 233, targetLevel: 1 },
 		});
-		const id = profile.json<{ id: string }>().id;
-		const built = await app.inject({
+		const replanned = await app.inject({
 			method: "POST",
-			url: `/profiles/${id}/path`,
+			url: `/profiles/${profileId}/path/replan`,
 		});
 
-		const typescript = built
+		const git = replanned
 			.json<PathBody>()
-			.steps.find((s) => s.skillName === "TypeScript");
+			.steps.find((s) => s.skillName === "Git");
 
-		expect(typescript?.tasks).toEqual({
+		expect(git?.tasks).toEqual({
 			done: 0,
 			total: 0,
 			percent: null,

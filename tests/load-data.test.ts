@@ -49,7 +49,7 @@ describe("loadDataset", () => {
 		expect(dataset.roles).toHaveLength(8);
 		expect(dataset.prereqs).toHaveLength(21);
 		expect(dataset.estimates.defaultHoursPerLevel).toBe(8);
-		expect(dataset.tasks).toHaveLength(23);
+		expect(dataset.tasks).toHaveLength(503);
 	});
 
 	it("gives each skill with tasks 3 to 6 of them, with no links", () => {
@@ -68,12 +68,20 @@ describe("loadDataset", () => {
 		).toEqual([]);
 	});
 
-	it("has tasks for every skill on the demo path", () => {
-		const names = new Set(loadDataset().tasks.map((t) => t.skillName));
+	it("has tasks for every skill that unlock levels 2, 3 and 4, so every step to those levels has tasks", () => {
+		const dataset = loadDataset();
 
-		expect([...names]).toEqual(
-			expect.arrayContaining(["DevOps", "Docker", "Kubernetes", "Linux"]),
-		);
+		for (const skill of dataset.skills) {
+			const unlocks = new Set(
+				dataset.tasks
+					.filter((t) => t.skillId === skill.id)
+					.map((t) => t.unlocksLevel),
+			);
+			expect(
+				[2, 3, 4].filter((level) => !unlocks.has(level)),
+				skill.name,
+			).toEqual([]);
+		}
 	});
 
 	it("names the file when one is missing", () => {
