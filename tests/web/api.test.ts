@@ -142,6 +142,26 @@ describe("createApi (D32)", () => {
 		);
 	});
 
+	it("reads the AI call log (D39)", async () => {
+		const calls = {
+			calls: [
+				{
+					feature: "standup",
+					at: "2026-12-08T15:00:00.000Z",
+					ms: 0,
+					outcome: "fallback",
+					reason: "disabled",
+				},
+			],
+		};
+		const { api, sent } = fakeFetch(200, calls);
+
+		expect(await api.aiCalls()).toEqual({ ok: true, value: calls });
+		expect(sent.map((s) => `${s.init.method} ${s.url}`)).toEqual([
+			"GET /ai/calls",
+		]);
+	});
+
 	it("asks for today's standup task and reads it (D38)", async () => {
 		const today = {
 			position: 2,

@@ -10,8 +10,10 @@ import { z } from "zod";
 import type { AiStatus } from "./api/schemas.js";
 import type { Db } from "./db/client.js";
 import type { Dataset } from "./domain/data.js";
+import { createCallLog, recordCalls } from "./llm/call-log.js";
 import type { LlmClient } from "./llm/client.js";
 import { agentRoutes } from "./routes/agent.js";
+import { aiCallRoutes } from "./routes/ai-calls.js";
 import { catalogRoutes } from "./routes/catalog.js";
 import { gapRoutes } from "./routes/gap.js";
 import { goalRoutes } from "./routes/goals.js";
@@ -36,7 +38,7 @@ export type AppDeps = {
 /** The page (D32): index.html, and app.js once `pnpm build:web` has bundled it. */
 export const publicDir = fileURLToPath(new URL("../public/", import.meta.url));
 
-export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
+export function buildApp(given: AppDeps, opts: FastifyServerOptions = {}) {
 	const app = Fastify(opts).withTypeProvider<ZodTypeProvider>();
 
 	app.setValidatorCompiler(validatorCompiler);
@@ -54,6 +56,10 @@ export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
 		async () => ({ status: "ok" }) as const,
 	);
 
+	// Every AI call, from the routes and the coach alike, goes in the call log
+	// (D39): the routes only get the client that records.
+	const callLog = createCallLog();
+	const deps: AppDeps = { ...given, llm: recordCalls(given.llm, callLog) };
 	app.register(profileRoutes, deps);
 	app.register(gapRoutes, deps);
 	app.register(pathRoutes, deps);
@@ -62,6 +68,7 @@ export function buildApp(deps: AppDeps, opts: FastifyServerOptions = {}) {
 	app.register(standupRoutes, deps);
 	app.register(goalRoutes, deps);
 	app.register(agentRoutes, deps);
+	app.register(aiCallRoutes, { callLog });
 	app.register(catalogRoutes, {
 		dataset: deps.dataset,
 		aiStatus: deps.aiStatus ?? "off",

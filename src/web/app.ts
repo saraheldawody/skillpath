@@ -11,6 +11,7 @@ import type {
 import { conflictSchema } from "../api/schemas.js";
 import type { AiMeta } from "../domain/ai-meta.js";
 import type { Profile } from "../domain/profile.js";
+import { aiCallsProblemView, aiCallsView } from "./ai-calls-view.js";
 import { createApi } from "./api.js";
 import { chatView, confirmSkipMessage } from "./coach-view.js";
 import { html, type SafeHtml } from "./html.js";
@@ -520,6 +521,18 @@ async function standup(state: State): Promise<void> {
 	document.querySelector<HTMLElement>("#standup")?.focus();
 }
 
+/** The AI call log popup (D39): the newest calls, read each time it opens. */
+async function openAiCalls(): Promise<void> {
+	const answer = await api.aiCalls();
+	show(
+		find("#ai-calls-body", HTMLElement),
+		answer.ok
+			? aiCallsView(answer.value.calls)
+			: aiCallsProblemView(answer.message),
+	);
+	find("#ai-calls-dialog", HTMLDialogElement).showModal();
+}
+
 /** After the coach changed the path: the newest path and the gap, read again. */
 async function reloadPlan(state: State, id: string): Promise<Problem> {
 	const path = await api.getPath(id);
@@ -659,6 +672,7 @@ function listen(state: State): void {
 		"step-skip": (el) => markStep(state, numberIn(el, "position"), "skip"),
 		"open-tasks": (el) => openTasks(state, numberIn(el, "position")),
 		standup: () => standup(state),
+		"open-ai-calls": () => openAiCalls(),
 		"confirm-skip": (el) => confirmSkip(state, numberIn(el, "skillId")),
 		"clear-chat": () => clearCoachChat(state),
 	};
@@ -697,6 +711,11 @@ function listen(state: State): void {
 				`[data-action=open-tasks][data-position="${position}"]`,
 			)
 			?.focus();
+	});
+
+	// The button was off while the calls loaded, so the focus goes back to it by hand.
+	find("#ai-calls-dialog", HTMLDialogElement).addEventListener("close", () => {
+		find("[data-action=open-ai-calls]", HTMLButtonElement).focus();
 	});
 
 	document.addEventListener("input", (event) => {

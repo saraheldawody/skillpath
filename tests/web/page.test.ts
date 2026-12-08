@@ -186,6 +186,26 @@ describe("the page (D32)", () => {
 		expect(html).toMatch(/#coach-log \{[^}]*max-height:[^}]*overflow-y: auto;/);
 	});
 
+	it("has an AI calls button beside the badge and a popup for it (D39)", async () => {
+		const html = await page();
+
+		expect(html).toMatch(
+			/<p id="ai-badge" role="status">Checking AI…<\/p>\s*<button type="button" class="quiet" data-action="open-ai-calls">AI calls<\/button>\s*<\/header>/,
+		);
+		expect(html).toMatch(
+			/<dialog id="ai-calls-dialog" aria-labelledby="ai-calls-title">\s*<article id="ai-calls-body"><\/article>\s*<\/dialog>/,
+		);
+	});
+
+	it("keeps both popups' Close button as wide as its word, by id (D37, D39)", async () => {
+		const html = await page();
+		const style = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
+
+		expect(style).toContain(
+			":is(#tasks-body, #ai-calls-body) footer button { width: auto;",
+		);
+	});
+
 	it("keeps the AI badge above the tabs, so every tab shows it", async () => {
 		const html = await page();
 

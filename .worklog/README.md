@@ -12,7 +12,7 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 | Interface (API, CLI, UI, other) | API + simple web page |
 | Coding agent(s) and model(s) | Claude Code (VS Code extension), Claude Opus 5.5 |
 | LLM used in the agent feature | Anthropic Claude, through the Vercel AI SDK; default model `claude-opus-5-5`, changed with `LLM_MODEL` |
-| Extensions built, if any | Tasks per skill, Standup mode |
+| Extensions built, if any | Tasks per skill, Standup mode, AI call log |
 
 ## Decisions
 
@@ -469,6 +469,18 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Choice:** (1), then (4) with the last 50 calls kept in memory; (3) as Markdown only if time is left; not (2) or .ics. For standup: the AI splits the next step's current task (its first task neither done nor locked, D37), and its first piece is today's task. Without a usable answer, today's task is that task's own words; the challenge's "official intro" line is only for a step with no task to do. Code checks the answer after parsing: a first piece that is empty, longer than 240 characters, or has a link or web address is not used, and the prompt forbids links, websites and course names. The prompt sends only the app's data (the skill, its levels, the level reached, the task's words), never anything the user typed. Nothing is saved, so it is a POST that may ask the AI each time. On the page, "I have 20 minutes" in the Next step card shows today's task there, with the step's task it is part of and, after a fallback, why; any change to the path hides it.
 - **Why:** standup builds on D37's tasks, and its fallback is a real task, not a generic line. Every AI call already goes through one client and names its feature, so the call log is little code and shows how the AI behaves. Missed days needs a planned date per step, a clock we control and rules for moving dates, so it was the most likely to overrun; .ics needs those dates too. Markdown export is quick but shows less. Trade-off: the call log kept in memory is empty after a restart; a standup answer is not saved, so asking again may give another piece.
 - **Agent's role:** the agent listed the options with effort, fit and risk, and recommended (1), then (4) in memory, then (3) as Markdown if time allowed; I chose the recommendations. Breaking the standup rules on purpose (23 changes in the domain, LLM and route code) left 3 that no test caught: a `www.` address the `.com` rule matched too, the case-insensitive match, and the level reached that the route sends to the model; the agent sharpened the tests. On the page, 9 changes left one, the minutes, as every test used 20. In headless Chrome with AI off it checked today's task and its note in the card, the focus moving to it, the task hiding after a task check and after Done, and the next task when asked again. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:** `22e272a`
+- **Looking back:**
+
+### D39. AI call log: a wrapper around the client, shown in a popup
+
+- **When:** day 5
+- **Area:** LLM / interface
+- **Context:** D38 chose an AI call log of the last 50 calls, kept in memory. Every AI call goes through one LLM client and names its feature (path-tips, goal-skills, standup, negotiator), but two features can still refuse an answer that passed the schema.
+- **Options considered:** what "ok or fallback" means: (a) a wrapper around the client logs each call's feature, start time, ms, and ok or the error's kind; (b) each feature also reports whether it used the answer. Where it shows: (a) a fifth tab; (b) an "AI calls" button beside the AI badge that opens a popup; (c) a separate page.
+- **Choice:** the wrapper (a) and the button with a popup (b). `buildApp` wraps the client it is given, so every route and the coach get only the one that records. It sits outside the resilient client, so one feature call is one entry and its ms include retries. An entry keeps the feature, the start time, whole ms, ok or fallback and the error's kind, never the prompt or the answer, which hold profile data. `GET /ai/calls` gives the calls newest first, at most 50. The popup loads them each time it opens, says what ok means, names each reason in words ("fallback: AI off"), and gives the focus back to its button when it closes.
+- **Why:** one place to record, no change to the features, and the log cannot leak profile data. The popup can be opened with or without a profile, sits where the AI status already shows, and reuses the task popup's pattern. Trade-off: goal-skills with no known skill and standup with a link fall back after an ok call, and the log shows those calls as ok; the popup says so. A restart empties the log.
+- **Agent's role:** the agent found that two features can refuse an answer after the schema, listed both choices with trade-offs and recommended (a) and (b); I chose them. It renamed `buildApp`'s parameter so no route can get the client that does not record. Breaking the new rules on purpose (22 changes) left one that no test caught, the schema's limit of 50, and the agent added a test. In headless Chrome with AI off it checked the empty popup, two standup calls listed newest first, Close and Escape giving the focus back, and a failed load. That run found the popups' Close button full width: the agent's own CSS change had dropped the ids that beat Pico's rule, for the task popup too; it put them back and added a test. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:**
 - **Looking back:**
 

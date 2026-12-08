@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { aiMetaSchema } from "../domain/ai-meta.js";
+import { aiMetaSchema, maxAiCalls } from "../domain/ai-meta.js";
 import * as field from "../domain/fields.js";
 import { gapItemSchema } from "../domain/gap.js";
 import { goalSkillSuggestionSchema } from "../domain/goal-skills.js";
@@ -152,6 +152,27 @@ export const standupSchema = z.strictObject({
 });
 
 export type Standup = z.infer<typeof standupSchema>;
+
+/**
+ * The AI call log (D39): the last calls, newest first. "ok" means the AI's
+ * answer passed the schema; a fallback gives the error's kind.
+ */
+export const aiCallsSchema = z.strictObject({
+	calls: z
+		.array(
+			z.strictObject({
+				feature: z.string(),
+				at: z.iso.datetime(),
+				ms: z.number().int().min(0),
+				outcome: z.enum(["ok", "fallback"]),
+				reason: z.string().nullable(),
+			}),
+		)
+		.max(maxAiCalls),
+});
+
+export type AiCalls = z.infer<typeof aiCallsSchema>;
+export type AiCallItem = AiCalls["calls"][number];
 
 /** A task that needs a level the user has not reached yet (D37). */
 export const lockedTaskSchema = z.strictObject({

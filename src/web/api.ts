@@ -2,8 +2,10 @@ import type { z } from "zod";
 import {
 	type AgentAnswer,
 	type AgentMessage,
+	type AiCalls,
 	type AiStatus,
 	agentAnswerSchema,
+	aiCallsSchema,
 	aiStatusSchema,
 	type Catalog,
 	type CoachChat,
@@ -217,6 +219,9 @@ export function createApi(fetchFn: FetchLike) {
 		/** "I have 20 minutes": today's task from the next step; nothing is saved (D38). */
 		standup: (id: string): Promise<ApiResult<Standup>> =>
 			call("POST", `${profileUrl(id)}/standup`, standupSchema),
+		/** The app's last AI calls, newest first (D39). */
+		aiCalls: (): Promise<ApiResult<AiCalls>> =>
+			call("GET", "/ai/calls", aiCallsSchema),
 		/** A message to the coach; it may change the path (D30). The server saves both (D36). */
 		talk: (
 			id: string,

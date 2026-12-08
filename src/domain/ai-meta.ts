@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/** How many calls the AI call log keeps, newest first (D39). */
+export const maxAiCalls = 50;
+
 /** Where an answer that used AI came from. The database checks saved paths against the same list. */
 export const aiSources = ["ai", "fallback"] as const;
 

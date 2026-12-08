@@ -224,6 +224,29 @@ describe("the page's API client against the app (D32)", () => {
 		});
 	});
 
+	it("reads the AI call log of its own app (D39)", async () => {
+		const client = clientFor({ error: { kind: "disabled" } });
+		const profile = value(
+			await client.createProfile({
+				name: "Sam",
+				yearsOfExperience: 2,
+				weeklyHours: 10,
+				skills: [],
+				goal: { kind: "stack", skillIds: [13] },
+			}),
+		);
+		value(await client.buildPath(profile.id));
+		value(await client.standup(profile.id));
+
+		expect(value(await client.aiCalls()).calls).toEqual([
+			expect.objectContaining({
+				feature: "standup",
+				outcome: "fallback",
+				reason: "disabled",
+			}),
+		]);
+	});
+
 	it("reads the catalog and the AI status", async () => {
 		expect(value(await api.status())).toBe("off");
 		expect(value(await api.catalog()).skills).toContainEqual({
