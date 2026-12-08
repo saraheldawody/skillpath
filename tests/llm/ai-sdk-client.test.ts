@@ -468,7 +468,7 @@ describe("createAiSdkClient runAgent (D30)", () => {
 
 	it("one model call longer than the timeout -> timeout, though the run is within its total", async () => {
 		const { tool } = lookUp();
-		// 70 ms: over the 50 ms timeout for a call, under the run's 100 ms.
+		// 70 ms: over the 50 ms timeout for a call, though five calls could take 250 ms.
 		const { client } = agentClient(
 			(_, signal) =>
 				new Promise<Response>((resolve, reject) => {
@@ -487,31 +487,60 @@ describe("createAiSdkClient runAgent (D30)", () => {
 		});
 	});
 
-	it("a run longer than twice the timeout in all -> timeout, even when each call is in time", async () => {
+	it("five calls, each within its timeout, give the answer though they take more than twice the timeout (D43)", async () => {
 		const { tool, inputs } = lookUp();
-		// Each call takes 40 ms, under the 50 ms timeout; five take 200 ms.
+		// Each call takes 40 ms, under the 50 ms timeout; five take 200 ms,
+		// within the run's 5 x 50 ms.
+		const slowly = (answer: () => Promise<Response>) => () =>
+			new Promise<Response>((resolve) => {
+				setTimeout(() => resolve(answer()), 40);
+			});
+		const call = (id: string) =>
+			slowly(async () => toolUse("lookUp", { word: "hi" }, id));
 		const { client } = agentClient(
-			(_, signal) =>
-				new Promise<Response>((resolve, reject) => {
-					const timer = setTimeout(
-						() =>
-							resolve(
-								toolUse("lookUp", { word: "hi" }, `toolu_${Math.random()}`),
-							),
-						40,
-					);
-					signal?.addEventListener("abort", () => {
-						clearTimeout(timer);
-						reject(signal.reason);
-					});
-				}),
+			replies(
+				call("toolu_1"),
+				call("toolu_2"),
+				call("toolu_3"),
+				call("toolu_4"),
+				slowly(message("Hi means hello.")),
+			),
 			50,
 		);
 
 		const result = await run(client, tool);
 
+		expect(result).toEqual({ ok: true, value: "Hi means hello." });
+		expect(inputs).toHaveLength(4);
+	});
+
+	it("a step whose tool takes longer than the timeout -> timeout, as the step's timeout counts its tools", async () => {
+		// The model answers at once, but the tool takes 120 ms: over the
+		// 50 ms timeout, which covers the model call and the tools it calls.
+		const inputs: unknown[] = [];
+		const slowTool: LlmTool = {
+			name: "lookUp",
+			description: "Look a word up",
+			input: z.strictObject({ word: z.string() }),
+			execute: (raw) =>
+				new Promise((resolve) => {
+					inputs.push(raw);
+					setTimeout(() => resolve({ ok: true, meaning: "hello" }), 120);
+				}),
+		};
+		const { client, sent } = agentClient(
+			replies(
+				async () => toolUse("lookUp", { word: "hi" }),
+				message("Hi means hello."),
+			),
+			50,
+		);
+
+		const result = await run(client, slowTool, 2);
+
 		expect(result).toEqual({ ok: false, error: { kind: "timeout" } });
-		expect(inputs.length).toBeLessThan(4);
+		expect(inputs).toHaveLength(1);
+		expect(sent).toHaveLength(1);
 	});
 
 	it.each([

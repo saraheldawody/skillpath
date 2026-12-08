@@ -226,7 +226,7 @@ export function createNegotiator(deps: AgentToolDeps) {
 			description: t.description,
 			input: t.input,
 			async execute(input) {
-				const result: ToolResult = await t.run(input, session);
+				const result = t.run(input, session);
 				const change = toChange(t.name, input, result);
 				if (change !== undefined) changes.push(change);
 				// A skill out of the goal needs no confirming: it is gone, or a

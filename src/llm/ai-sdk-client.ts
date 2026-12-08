@@ -34,9 +34,6 @@ export function anthropicModel(
 	return createAnthropic({ apiKey: apiKey.reveal(), ...options })(model);
 }
 
-/** An agent run may take this many model calls' timeouts in all (D30). */
-export const agentTimeoutSteps = 2;
-
 /**
  * Our tools as AI SDK tools. The model sees each input's JSON Schema, but the
  * SDK does not check it: generateText would throw on bad input, and our
@@ -88,8 +85,9 @@ export function createAiSdkClient(
 
 		/**
 		 * Up to maxSteps model calls; the last may not call a tool, so the run
-		 * ends in words. Each call gets the settings' timeout, the whole run
-		 * twice that.
+		 * ends in words. Each step, a model call with the tools it calls, gets
+		 * the settings' timeout, so a run takes at most maxSteps timeouts and
+		 * every call can use its own (D43).
 		 */
 		async runAgent({
 			system,
@@ -108,9 +106,6 @@ export function createAiSdkClient(
 						stepNumber >= maxSteps - 1 ? { toolChoice: "none" } : {},
 					maxRetries: 0,
 					timeout: { stepMs: config.timeoutMs },
-					abortSignal: AbortSignal.timeout(
-						config.timeoutMs * agentTimeoutSteps,
-					),
 				});
 				return { ok: true, value: text };
 			} catch (error) {

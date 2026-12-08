@@ -24,12 +24,13 @@ import type { GapChoice, Goal, Profile } from "../domain/profile.js";
 import { nextStep, summary } from "../domain/progress.js";
 import { changeTask, stepTasks, taskSummary } from "../domain/tasks.js";
 import type { LlmClient } from "../llm/client.js";
-import { createPlanner } from "../planner.js";
+import { createPlannerWithoutAi } from "../planner.js";
 
 // The path negotiator's tools (D29). Each one parses the model's input with
 // Zod and calls the same domain functions as the screen's buttons (D28), so
 // the agent can do nothing a button would refuse. The task tools (D42) use
-// the rules of the task popup (D37, D40).
+// the rules of the task popup (D37, D40). A tool never waits: it does not
+// call the AI, so a run that times out cannot stop one halfway (D43).
 
 /**
  * What a tool gives back to the agent: its result, or why it refused. A
@@ -60,8 +61,11 @@ export type AgentTool = {
 	readonly description: string;
 	/** The input the model must give. */
 	readonly input: z.ZodType;
-	/** Parses the model's input, then runs the tool. Bad input is refused, not thrown. */
-	readonly run: (input: unknown, session: AgentSession) => Promise<ToolResult>;
+	/**
+	 * Parses the model's input, then runs the tool. Bad input is refused, not
+	 * thrown. Synchronous, so a tool cannot wait halfway through (D43).
+	 */
+	readonly run: (input: unknown, session: AgentSession) => ToolResult;
 };
 
 export type AgentToolDeps = { db: Db; dataset: Dataset; llm: LlmClient };
@@ -71,16 +75,13 @@ function defineTool<S extends z.ZodType>(tool: {
 	name: string;
 	description: string;
 	input: S;
-	run: (
-		input: z.infer<S>,
-		session: AgentSession,
-	) => ToolResult | Promise<ToolResult>;
+	run: (input: z.infer<S>, session: AgentSession) => ToolResult;
 }): AgentTool {
 	return {
 		name: tool.name,
 		description: tool.description,
 		input: tool.input,
-		async run(input, session) {
+		run(input, session) {
 			const parsed = tool.input.safeParse(input);
 			if (!parsed.success) {
 				return {
@@ -114,15 +115,14 @@ const taskInput = z.strictObject({
 		.describe("true to check the task as done, false to uncheck it"),
 });
 
-/** The tools, bound to the app's database, data files and LLM client. */
+/** The tools, bound to the app's database and data files. They do not use the LLM client. */
 export function createAgentTools({
 	db,
 	dataset,
-	llm,
 }: AgentToolDeps): readonly AgentTool[] {
 	const graph = buildGraph(dataset.skills);
 	const orderData = { graph, prereqs: dataset.prereqs };
-	const plan = createPlanner({ db, dataset, llm });
+	const plan = createPlannerWithoutAi({ db, dataset });
 	const name = (skillId: number) => skillName(graph, skillId);
 	const tasksById = new Map(dataset.tasks.map((task) => [task.id, task]));
 
@@ -234,19 +234,17 @@ export function createAgentTools({
 
 	/**
 	 * Saves a gap choice the rules allow, then plans the path again, keeping
-	 * the work done (D26), as the screen does after a gap change.
+	 * the work done (D26), as the screen does after a gap change, but without
+	 * the AI's tips (D43).
 	 */
-	async function changeGap(
-		session: AgentSession,
-		choice: GapChoice,
-	): Promise<ToolResult> {
+	function changeGap(session: AgentSession, choice: GapChoice): ToolResult {
 		const profile = getProfile(db, session.profileId);
 		if (profile === undefined) return refuse("the profile does not exist");
 		const checked = checkGapChoice(profile, choice, graph);
 		if (!checked.ok) return refuse(checked.reason);
 		const saved = saveGapChoice(db, profile.id, choice);
 		if (saved === undefined) return refuse("the profile does not exist");
-		const planned = await plan(saved, getLatestPath(db, profile.id));
+		const planned = plan(saved, getLatestPath(db, profile.id));
 		if (planned === undefined) return refuse("the profile does not exist");
 		if (!planned.ok) return refuse(planned.error);
 		return { ok: true, diff: planned.diff, path: pathView(planned.path) };
@@ -411,7 +409,7 @@ export function createAgentTools({
 		defineTool({
 			name: "addSkillToGoal",
 			description:
-				"Add a skill to the user's goal, then plan the path again: done work is kept, but the order is built again and skipped steps come back as todo. Returns what changed in the path.",
+				"Add a skill to the user's goal, then plan the path again without AI tips: done work is kept, but the order is built again, skipped steps come back as todo and shortened steps get their full hours. Returns what changed in the path.",
 			input: z.strictObject({
 				skillId: field.skillId.describe("The skill's id in the skill graph"),
 				targetLevel: field.level
@@ -424,7 +422,7 @@ export function createAgentTools({
 		defineTool({
 			name: "removeSkillFromGoal",
 			description:
-				"Remove a skill from the user's goal, with the prerequisites only it needed, then plan the path again: done work is kept, but the order is built again and skipped steps come back as todo. Returns what changed in the path.",
+				"Remove a skill from the user's goal, with the prerequisites only it needed, then plan the path again without AI tips: done work is kept, but the order is built again, skipped steps come back as todo and shortened steps get their full hours. Returns what changed in the path.",
 			input: z.strictObject({
 				skillId: field.skillId.describe("The skill's id in the skill graph"),
 			}),

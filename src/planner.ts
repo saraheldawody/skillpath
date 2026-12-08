@@ -8,7 +8,7 @@ import { applyPathTips } from "./domain/path-tips.js";
 import type { Profile } from "./domain/profile.js";
 import { carryProgress, type PathDiff } from "./domain/replan.js";
 import type { LlmClient } from "./llm/client.js";
-import { suggestPathTips } from "./llm/path-tips.js";
+import { type PathTipsOutcome, suggestPathTips } from "./llm/path-tips.js";
 
 // Building and saving a profile's path, for the path routes and the agent's
 // gap tools (D29), so both plan the same way.
@@ -31,7 +31,19 @@ export type PlanAndSave = (
 	previous: SavedPath | undefined,
 ) => Promise<PlanResult | undefined>;
 
-export function createPlanner({ db, dataset, llm }: PlannerDeps): PlanAndSave {
+/**
+ * The same without the AI, so it never waits (D43): the path gets no tips,
+ * and steps that tips skipped or shortened come back at their full hours.
+ */
+export type PlanAndSaveWithoutAi = (
+	profile: Profile,
+	previous: SavedPath | undefined,
+) => PlanResult | undefined;
+
+const noTips: PathTipsOutcome = { changes: new Map() };
+
+/** The planner's steps that need no AI: build, carry the work done over, save. */
+function plannerParts({ db, dataset }: Omit<PlannerDeps, "llm">) {
 	const graph = buildGraph(dataset.skills);
 	const gapData = { graph, roles: dataset.roles };
 	const pathData = {
@@ -40,31 +52,64 @@ export function createPlanner({ db, dataset, llm }: PlannerDeps): PlanAndSave {
 		estimates: dataset.estimates,
 	};
 
-	return async (profile, previous) => {
+	/** The new steps with the work done on `previous` carried over, before tips. */
+	function draft(profile: Profile, previous: SavedPath | undefined) {
 		const result = buildPath(
 			computeGap(profile, gapData),
 			pathData,
 			profile.weeklyHours,
 		);
 		if (!result.ok) return result;
-		const { steps, diff } = carryProgress(
+		const carried = carryProgress(
 			previous?.steps ?? [],
 			result.path.steps,
 			pathData,
 		);
+		return { ok: true as const, ...carried };
+	}
 
-		// The AI suggests changes per step; checkPathTips decides (D21).
-		const { changes, meta } = await suggestPathTips(
-			steps.filter((step) => step.status === "todo"),
-			profile.skills,
-			{ llm, graph },
-		);
+	type Draft = Extract<ReturnType<typeof draft>, { ok: true }>;
+
+	function save(
+		profile: Profile,
+		{ steps, diff }: Draft,
+		tips: PathTipsOutcome,
+	): PlanResult | undefined {
 		const saved = savePath(db, profile.id, {
 			goal: profile.goal,
 			weeklyHours: profile.weeklyHours,
-			path: applyPathTips(steps, changes, profile.weeklyHours),
-			...(meta === undefined ? {} : { meta }),
+			path: applyPathTips(steps, tips.changes, profile.weeklyHours),
+			...(tips.meta === undefined ? {} : { meta: tips.meta }),
 		});
 		return saved === undefined ? undefined : { ok: true, path: saved, diff };
+	}
+
+	return { graph, draft, save };
+}
+
+export function createPlanner(deps: PlannerDeps): PlanAndSave {
+	const { graph, draft, save } = plannerParts(deps);
+
+	return async (profile, previous) => {
+		const drafted = draft(profile, previous);
+		if (!drafted.ok) return drafted;
+		// The AI suggests changes per step; checkPathTips decides (D21).
+		const tips = await suggestPathTips(
+			drafted.steps.filter((step) => step.status === "todo"),
+			profile.skills,
+			{ llm: deps.llm, graph },
+		);
+		return save(profile, drafted, tips);
+	};
+}
+
+export function createPlannerWithoutAi(
+	deps: Omit<PlannerDeps, "llm">,
+): PlanAndSaveWithoutAi {
+	const { draft, save } = plannerParts(deps);
+
+	return (profile, previous) => {
+		const drafted = draft(profile, previous);
+		return drafted.ok ? save(profile, drafted, noTips) : drafted;
 	};
 }

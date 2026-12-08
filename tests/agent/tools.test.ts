@@ -10,7 +10,10 @@ import { getLatestPath, saveStepStatuses } from "../../src/db/paths.js";
 import { createProfile, getProfile } from "../../src/db/profiles.js";
 import { getDoneTaskIds } from "../../src/db/tasks.js";
 import type { NewProfile } from "../../src/domain/profile.js";
-import { createFakeClient } from "../../src/llm/fake-client.js";
+import {
+	createFakeClient,
+	type FakeClient,
+} from "../../src/llm/fake-client.js";
 import { loadDataset } from "../../src/load-data.js";
 import { createPlanner } from "../../src/planner.js";
 
@@ -24,9 +27,12 @@ type PathView = { version: number; steps: Step[] };
  * skills but DevOps, a prerequisite). Docker needs Linux, Kubernetes needs
  * DevOps (its parent) and Docker.
  */
-async function setup(patch: Partial<NewProfile> = {}, build = true) {
+async function setup(
+	patch: Partial<NewProfile> = {},
+	build = true,
+	llm: FakeClient = createFakeClient({ error: { kind: "disabled" } }),
+) {
 	const db = openDatabase(":memory:");
-	const llm = createFakeClient({ error: { kind: "disabled" } });
 	const profile = createProfile(db, {
 		name: "Sam",
 		yearsOfExperience: 2,
@@ -81,6 +87,34 @@ describe("createAgentTools (D29)", () => {
 			expect(t.description.length).toBeGreaterThan(20);
 			expect(t.input.safeParse({}).success).toBe(
 				["getProfile", "getPath"].includes(t.name),
+			);
+		}
+	});
+
+	it("runs each tool at once, without waiting, so a run that times out cannot stop one halfway (D43)", async () => {
+		const { tools, profile } = await setup();
+		// Input each tool takes, so its own code runs, not only the input check.
+		const inputs: Record<string, unknown> = {
+			getProfile: {},
+			getPath: {},
+			explainStep: { skillId: 13 },
+			getStepTasks: { skillId: 13 },
+			moveStep: { skillId: 233, toPosition: 2 },
+			skipStep: { skillId: 177 },
+			setTaskDone: { taskId: "no-such-task", done: true },
+			addSkillToGoal: { skillId: 97 },
+			removeSkillFromGoal: { skillId: 88 },
+		};
+		const session = {
+			profileId: profile.id,
+			confirmedSkips: new Set<number>(),
+		};
+
+		for (const t of tools) {
+			const result = t.run(inputs[t.name], session);
+			expect(result, t.name).not.toBeInstanceOf(Promise);
+			expect(!result.ok && result.reason.startsWith("bad input"), t.name).toBe(
+				false,
 			);
 		}
 	});
@@ -706,6 +740,77 @@ describe("addSkillToGoal", () => {
 		});
 		expect(getProfile(db, profile.id)?.gapChoices).toEqual([]);
 		expect(saved()?.version).toBe(1);
+	});
+});
+
+describe("the goal tools plan without the AI (D43)", () => {
+	/** A first path whose AI tips skip DevOps and shorten Docker. */
+	const tips = {
+		answer: {
+			steps: [
+				{
+					skillId: 177,
+					action: "skip",
+					basedOn: "Python",
+					reason: "Python scripting covers the DevOps basics",
+				},
+				{
+					skillId: 13,
+					action: "shorten",
+					hours: 10,
+					basedOn: "Python",
+					reason: "Python taught you to script your setups",
+				},
+			],
+		},
+	};
+
+	it.each([
+		["addSkillToGoal", { skillId: 97 }],
+		["removeSkillFromGoal", { skillId: 88 }],
+	])(
+		"%s asks the AI nothing, so the new path has no tips and Docker gets its full hours",
+		async (name, input) => {
+			const llm = createFakeClient(tips);
+			const { run, saved } = await setup(
+				{ skills: [{ skillId: 75, level: 4 }] },
+				true,
+				llm,
+			);
+			const docker = (path = saved()) =>
+				path?.steps.find((s) => s.skillId === 13);
+			const planned = docker()?.tip?.action === "shorten" && docker()?.tip;
+			if (!planned || !("plannedHours" in planned)) {
+				throw new Error("the first path should have a shortened Docker");
+			}
+			expect(llm.requests).toHaveLength(1);
+
+			const result = await run(name, input);
+
+			expect(result.ok).toBe(true);
+			expect(llm.requests).toHaveLength(1);
+			expect(saved()?.version).toBe(2);
+			expect(saved()?.meta).toBeUndefined();
+			expect(saved()?.steps.map((s) => s.tip)).toEqual(
+				saved()?.steps.map(() => null),
+			);
+			expect(docker()?.hours).toBe(planned.plannedHours);
+		},
+	);
+
+	it("brings a step the AI skipped back as todo", async () => {
+		const llm = createFakeClient(tips);
+		const { run, saved } = await setup(
+			{ skills: [{ skillId: 75, level: 4 }] },
+			true,
+			llm,
+		);
+		const devOps = () => saved()?.steps.find((s) => s.skillId === 177);
+		expect(devOps()?.status).toBe("skipped");
+
+		await run("addSkillToGoal", { skillId: 97 });
+
+		expect(devOps()?.status).toBe("todo");
 	});
 });
 
