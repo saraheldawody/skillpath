@@ -244,7 +244,7 @@ export function createAgentTools({
 		if (!checked.ok) return refuse(checked.reason);
 		const saved = saveGapChoice(db, profile.id, choice);
 		if (saved === undefined) return refuse("the profile does not exist");
-		const planned = plan(saved, getLatestPath(db, profile.id));
+		const planned = plan(saved, "keep-work");
 		if (planned === undefined) return refuse("the profile does not exist");
 		if (!planned.ok) return refuse(planned.error);
 		return { ok: true, diff: planned.diff, path: pathView(planned.path) };

@@ -45,7 +45,7 @@ async function setupWith(
 		skills: [],
 		goal: { kind: "stack", skillIds: [88, 13, 204, 233] },
 	});
-	await createPlanner({ db, dataset, llm })(profile, undefined);
+	await createPlanner({ db, dataset, llm })(profile, "start-over");
 	const negotiate = createNegotiator({ db, dataset, llm });
 	const ask = (message: string, patch: Partial<NegotiateRequest> = {}) =>
 		negotiate({

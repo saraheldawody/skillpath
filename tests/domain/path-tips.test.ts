@@ -8,7 +8,9 @@ import {
 	knownSkills,
 	type PathTipsAnswer,
 	pathTipsAnswerSchema,
+	type StepChange,
 	shortenedHours,
+	tipsThatStillFit,
 } from "../../src/domain/path-tips.js";
 import { loadDataset } from "../../src/load-data.js";
 
@@ -313,6 +315,60 @@ describe("applyPathTips", () => {
 
 		expect(applyPathTips(named, changes, 10).steps[0]?.skillName).toBe(
 			"Docker",
+		);
+	});
+});
+
+describe("tipsThatStillFit (D43)", () => {
+	const skip: StepChange = { action: "skip", reason: "Python covers it" };
+	const shorten: StepChange = {
+		action: "shorten",
+		hours: 12,
+		reason: "Ansible helps",
+	};
+	const changes = new Map<number, StepChange>([
+		[177, skip],
+		[13, shorten],
+	]);
+	const asked = [
+		{ skillId: 177, fromLevel: 0, hours: 16 },
+		{ skillId: 13, fromLevel: 0, hours: 24 },
+	];
+
+	it("keeps every change when the steps are as the AI saw them", () => {
+		const now = asked.map((step) => ({ ...step, status: "todo" as const }));
+
+		expect(tipsThatStillFit(changes, asked, now)).toEqual(changes);
+	});
+
+	it("drops the change of a step done or in progress meanwhile, or gone from the path", () => {
+		expect(
+			tipsThatStillFit(changes, asked, [
+				{ skillId: 177, fromLevel: 0, hours: 16, status: "done" },
+				{ skillId: 13, fromLevel: 0, hours: 24, status: "in-progress" },
+			]),
+		).toEqual(new Map());
+		expect(
+			tipsThatStillFit(changes, asked, [
+				{ skillId: 13, fromLevel: 0, hours: 24 },
+			]),
+		).toEqual(new Map([[13, shorten]]));
+	});
+
+	it("drops the change of a step that now starts higher or has other hours", () => {
+		expect(
+			tipsThatStillFit(changes, asked, [
+				{ skillId: 177, fromLevel: 1, hours: 16, status: "todo" },
+				{ skillId: 13, fromLevel: 0, hours: 20, status: "todo" },
+			]),
+		).toEqual(new Map());
+	});
+
+	it("drops a change for a step the AI was not asked about", () => {
+		const now = [{ skillId: 88, fromLevel: 1, hours: 30 }];
+
+		expect(tipsThatStillFit(new Map([[88, skip]]), asked, now)).toEqual(
+			new Map(),
 		);
 	});
 });

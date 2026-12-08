@@ -41,7 +41,7 @@ async function setup(
 		goal: { kind: "stack", skillIds: [88, 13, 204, 233] },
 		...patch,
 	});
-	if (build) await createPlanner({ db, dataset, llm })(profile, undefined);
+	if (build) await createPlanner({ db, dataset, llm })(profile, "start-over");
 	const tools = createAgentTools({ db, dataset, llm });
 	const tool = (name: string): AgentTool => {
 		const found = tools.find((t) => t.name === name);
@@ -862,7 +862,7 @@ describe("a session", () => {
 			skills: [],
 			goal: { kind: "stack", skillIds: [88, 13, 204, 233] },
 		});
-		await createPlanner({ db, dataset, llm })(other, undefined);
+		await createPlanner({ db, dataset, llm })(other, "start-over");
 		const otherBefore = getLatestPath(db, other.id);
 
 		await run("moveStep", { skillId: 233, toPosition: 5 });

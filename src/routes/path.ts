@@ -10,7 +10,7 @@ import type { SavedPath } from "../domain/path.js";
 import type { Profile } from "../domain/profile.js";
 import { taskSummary } from "../domain/tasks.js";
 import type { LlmClient } from "../llm/client.js";
-import { createPlanner } from "../planner.js";
+import { createPlanner, type PlanStart } from "../planner.js";
 import {
 	noPathYet,
 	notFound,
@@ -55,11 +55,8 @@ export const pathRoutes: FastifyPluginAsyncZod<PathRoutesOptions> = async (
 		});
 
 	/** Plans and saves the path (D26, D27): undefined if the profile is gone, a 500 for bad data files. */
-	async function planAndSave(
-		profile: Profile,
-		previous: SavedPath | undefined,
-	) {
-		const planned = await plan(profile, previous);
+	async function planAndSave(profile: Profile, start: PlanStart) {
+		const planned = await plan(profile, start);
 		if (planned === undefined) return undefined;
 		if (!planned.ok) throw serverError(planned.error);
 		return { path: forPage(planned.path, profile.id), diff: planned.diff };
@@ -79,7 +76,7 @@ export const pathRoutes: FastifyPluginAsyncZod<PathRoutesOptions> = async (
 			const profile = getProfile(db, id);
 			if (profile === undefined) return reply.code(404).send(notFound(id));
 
-			const planned = await planAndSave(profile, undefined);
+			const planned = await planAndSave(profile, "start-over");
 			if (planned === undefined) return reply.code(404).send(notFound(id));
 			return reply
 				.code(201)
@@ -106,7 +103,7 @@ export const pathRoutes: FastifyPluginAsyncZod<PathRoutesOptions> = async (
 			const profile = getProfile(db, id);
 			if (profile === undefined) return reply.code(404).send(notFound(id));
 
-			const planned = await planAndSave(profile, getLatestPath(db, id));
+			const planned = await planAndSave(profile, "keep-work");
 			if (planned === undefined) return reply.code(404).send(notFound(id));
 			return reply
 				.code(201)

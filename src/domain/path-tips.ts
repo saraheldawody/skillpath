@@ -173,6 +173,37 @@ function basisOf(
 		: undefined;
 }
 
+/** What decides whether a change still fits a step. */
+type FitStep = Pick<PathStep, "skillId" | "fromLevel" | "hours"> & {
+	readonly status?: StepStatus;
+};
+
+/**
+ * The changes that still fit once the path was read again, after the AI
+ * answered (D43): a change stays for a step still to do, from the same level
+ * and with the same hours as the step the AI was asked about.
+ */
+export function tipsThatStillFit(
+	changes: ReadonlyMap<number, StepChange>,
+	asked: readonly FitStep[],
+	steps: readonly FitStep[],
+): ReadonlyMap<number, StepChange> {
+	const askedBySkill = new Map(asked.map((step) => [step.skillId, step]));
+	const nowBySkill = new Map(steps.map((step) => [step.skillId, step]));
+	const kept = new Map<number, StepChange>();
+	for (const [skillId, change] of changes) {
+		const before = askedBySkill.get(skillId);
+		const now = nowBySkill.get(skillId);
+		if (before === undefined || now === undefined) continue;
+		const same =
+			(now.status ?? "todo") === "todo" &&
+			now.fromLevel === before.fromLevel &&
+			now.hours === before.hours;
+		if (same) kept.set(skillId, change);
+	}
+	return kept;
+}
+
 /** A step after the checked changes: its hours, status and tip. */
 export type TippedStep<S extends PathStep = PathStep> = Omit<S, "status"> & {
 	readonly status: StepStatus;
