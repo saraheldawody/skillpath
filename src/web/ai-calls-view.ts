@@ -1,6 +1,7 @@
 import type { AiCallItem } from "../api/schemas.js";
 import { maxAiCalls } from "../domain/ai-meta.js";
 import { html, type SafeHtml } from "./html.js";
+import { closeForm } from "./icons.js";
 
 // The AI call log popup (D39). Pure: app.ts loads the calls and opens it.
 
@@ -28,8 +29,7 @@ export type TimeText = (at: string) => string;
 
 const localTime: TimeText = (at) => new Date(at).toLocaleTimeString();
 
-const title = html`<header><h3 id="ai-calls-title">AI calls</h3></header>`;
-const close = html`<footer><form method="dialog"><button type="submit" class="quiet">Close</button></form></footer>`;
+const title = html`<header><h3 id="ai-calls-title">AI calls</h3>${closeForm}</header>`;
 
 /** The popup: the last calls in a table, newest first, or a line when there are none. */
 export function aiCallsView(
@@ -53,13 +53,11 @@ export function aiCallsView(
 </table>`;
 	return html`${title}
 <p><small>The last ${maxAiCalls} calls since the server started, newest first. ok means the AI answered; a feature may still refuse an answer and use its fallback.</small></p>
-${list}
-${close}`;
+${list}`;
 }
 
 /** The popup when the calls could not be loaded. */
 export function aiCallsProblemView(message: string): SafeHtml {
 	return html`${title}
-<p role="alert">The AI calls could not be loaded: ${message}.</p>
-${close}`;
+<p role="alert">The AI calls could not be loaded: ${message}.</p>`;
 }

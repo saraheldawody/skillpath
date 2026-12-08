@@ -5,6 +5,7 @@ import {
 	aiCallsView,
 	outcomeText,
 } from "../../src/web/ai-calls-view.js";
+import { closeForm } from "../../src/web/icons.js";
 
 const call = (more: Partial<AiCallItem>): AiCallItem => ({
 	feature: "standup",
@@ -77,15 +78,17 @@ describe("aiCallsView (D39)", () => {
 		);
 	});
 
-	it("says what ok means and how many calls it keeps, and closes without script", () => {
+	it("says what ok means and how many calls it keeps, and closes without script from its title (D41)", () => {
 		const view = aiCallsView([call({})], clock).text;
 
 		expect(view).toContain(
 			"The last 50 calls since the server started, newest first. ok means the AI answered; a feature may still refuse an answer and use its fallback.",
 		);
+		expect(view).toMatch(/^<header>/);
 		expect(view).toContain(
-			'<footer><form method="dialog"><button type="submit" class="quiet">Close</button></form></footer>',
+			`<header><h3 id="ai-calls-title">AI calls</h3>${closeForm.text}</header>`,
 		);
+		expect(view).not.toContain("<footer>");
 	});
 
 	it("gives the time as the browser shows times, unless told otherwise", () => {
@@ -117,7 +120,8 @@ describe("aiCallsProblemView (D39)", () => {
 		expect(view).toContain(
 			'<p role="alert">The AI calls could not be loaded: the server did not answer.</p>',
 		);
-		expect(view).toContain('<h3 id="ai-calls-title">AI calls</h3>');
-		expect(view).toContain('<form method="dialog">');
+		expect(view).toContain(
+			`<header><h3 id="ai-calls-title">AI calls</h3>${closeForm.text}</header>`,
+		);
 	});
 });

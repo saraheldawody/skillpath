@@ -11,6 +11,7 @@ import { type StepStatus, settableStatuses } from "../domain/path.js";
 import { nextStep, summary } from "../domain/progress.js";
 import { listNames } from "../domain/text.js";
 import { html, type SafeHtml } from "./html.js";
+import { iconButton } from "./icons.js";
 import { levelOptions, plural } from "./profile-view.js";
 import { tasksCell } from "./tasks-view.js";
 
@@ -31,7 +32,7 @@ export function gapView(items: readonly GapItem[], catalog: Catalog): SafeHtml {
 	<td>${item.skillName}</td>
 	<td>${item.currentLevel} → ${item.targetLevel}</td>
 	<td>${gapReasons[item.reason]}</td>
-	<td><button type="button" data-action="remove-gap-skill" data-skill-id="${item.skillId}" aria-label="Remove ${item.skillName}">x</button></td>
+	<td>${iconButton("close", "Remove", html`data-action="remove-gap-skill" data-skill-id="${item.skillId}"`, `Remove ${item.skillName}`)}</td>
 </tr>`,
 	);
 	return html`${
@@ -64,9 +65,14 @@ function tipView(step: NamedStep): SafeHtml {
 		: html`<br><small>AI tip: ${tip.reason} (skipped)</small>`;
 }
 
-/** The Skip button; it is off for a skipped step. */
+/** The Skip button, an icon (D41); it is off for a skipped step. */
 function skipButton(step: NamedStep): SafeHtml {
-	return html`<button type="button" data-action="step-skip" data-position="${step.position}" ${step.status === "skipped" && html`disabled`}>Skip</button>`;
+	return iconButton(
+		"skip",
+		"Skip",
+		html`data-action="step-skip" data-position="${step.position}" ${step.status === "skipped" && html`disabled`}`,
+		`Skip ${step.skillName}`,
+	);
 }
 
 /** A status in a sentence, such as "(was in progress)". */
@@ -133,9 +139,7 @@ function nextCard(
 	}
 	return html`<article aria-label="Next step">
 	<p>Next step: <strong>${next.skillName}</strong>, level ${next.fromLevel} → ${next.toLevel}, ${next.hours} h${tipView(next)}</p>
-	${statusSelect(next, `Status of the next step, ${next.skillName}`)}
-	${skipButton(next)}
-	<button type="button" class="quiet" data-action="standup">I have 20 minutes</button>
+	<div class="controls">${statusSelect(next, `Status of the next step, ${next.skillName}`)}${skipButton(next)}${iconButton("timer", "I have 20 minutes", html`data-action="standup"`)}</div>
 	${today?.position === next.position && standupView(today)}
 </article>`;
 }
@@ -159,15 +163,14 @@ export function pathView(path: NamedPath, today?: Standup): SafeHtml {
 	<td>${step.fromLevel} → ${step.toLevel}</td>
 	<td>${step.hours} h</td>
 	<td>${tasksCell(step)}</td>
-	<td>${statusSelect(step)}</td>
-	<td>${skipButton(step)}</td>
+	<td><div class="controls">${statusSelect(step)}${skipButton(step)}</div></td>
 </tr>`,
 	);
 	return html`${nextCard(next, today)}
 <p><strong>Total: ${plural(path.weeks, "week", "weeks")}</strong> (${path.totalHours} h at ${path.weeklyHours} h a week). ${progress.percentDone}% done, ${progress.hoursLeft} h left: about ${plural(progress.weeksLeft, "week", "weeks")}. ${progress.hoursSkipped} h skipped (${progress.percentSkipped}%).</p>
 ${path.meta?.source === "fallback" && html`<p><small>${path.meta.note}</small></p>`}
 <table>
-	<thead><tr><th scope="col">Step</th><th scope="col">Skill</th><th scope="col">Level</th><th scope="col">Hours</th><th scope="col">Tasks</th><th scope="col">Status</th><th scope="col">Mark</th></tr></thead>
+	<thead><tr><th scope="col">Step</th><th scope="col">Skill</th><th scope="col">Level</th><th scope="col">Hours</th><th scope="col">Tasks</th><th scope="col">Status</th></tr></thead>
 	<tbody>${rows}</tbody>
 </table>
 <p id="path-message" role="status"></p>`;

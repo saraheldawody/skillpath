@@ -5,6 +5,7 @@ import type {
 	NamedStep,
 	Standup,
 } from "../../src/api/schemas.js";
+import { icon } from "../../src/web/icons.js";
 import {
 	diffView,
 	gapView,
@@ -78,12 +79,15 @@ describe("gapView (D32)", () => {
 		);
 	});
 
-	it("has an x to remove each skill", () => {
+	it("has an x icon to remove each skill, named after it (D41)", () => {
 		expect(buttons(gapView(items, catalog).text, "remove-gap-skill")).toEqual([
-			expect.stringContaining('data-skill-id="13" aria-label="Remove Docker"'),
+			'<button type="button" class="icon" aria-label="Remove Docker" data-tooltip="Remove" data-action="remove-gap-skill" data-skill-id="13">',
 			expect.stringContaining('data-skill-id="177"'),
 			expect.stringContaining('aria-label="Remove Git &lt;cli&gt;"'),
 		]);
+		expect(gapView(items, catalog).text).toContain(
+			`data-skill-id="13">${icon("close").text}</button>`,
+		);
 	});
 
 	it("has a box to add a skill, offering only skills not in the gap, at level 3", () => {
@@ -158,7 +162,7 @@ const path: NamedPath = {
 };
 
 describe("pathView (D32)", () => {
-	it("starts with a Next step card for the first step to do, with Done and Skip", () => {
+	it("starts with a Next step card for the first step to do, with its status and Skip", () => {
 		const view = pathView(path).text;
 		const card = view.slice(
 			view.indexOf("<article"),
@@ -178,8 +182,13 @@ describe("pathView (D32)", () => {
 		]);
 		expect(buttons(card, "step-done")).toEqual([]);
 		expect(buttons(card, "step-skip")).toEqual([
-			expect.stringContaining('data-position="2"'),
+			'<button type="button" class="icon" aria-label="Skip Docker" data-tooltip="Skip" data-action="step-skip" data-position="2" >',
 		]);
+		expect(card).toContain(`data-position="2" >${icon("skip").text}</button>`);
+		// The dropdown and the icon buttons share one row (D41).
+		expect(card).toMatch(
+			/<div class="controls"><select name="step-status".*?<\/select><button [^>]*data-action="step-skip".*?<\/button><button [^>]*data-action="standup".*?<\/button><\/div>/s,
+		);
 	});
 
 	it("gives the total weeks, how far along the path is, and the hours skipped", () => {
@@ -194,31 +203,30 @@ describe("pathView (D32)", () => {
 
 		expect(steps).toHaveLength(4);
 		expect(steps[0]).toMatch(
-			/<td>1<\/td>\s*<td>DevOps<\/td>\s*<td>0 → 2<\/td>\s*<td>16 h<\/td>\s*<td>.*?<\/td>\s*<td><select name="step-status" data-position="1" aria-label="Status of DevOps">/s,
+			/<td>1<\/td>\s*<td>DevOps<\/td>\s*<td>0 → 2<\/td>\s*<td>16 h<\/td>\s*<td>.*?<\/td>\s*<td><div class="controls"><select name="step-status" data-position="1" aria-label="Status of DevOps">.*?<\/select><button [^>]*data-action="step-skip"[^>]*>.*?<\/button><\/div><\/td>\s*<\/tr>$/s,
 		);
 		expect(choices(steps[0] ?? "")).toContain("done:Done*");
 		expect(steps[1]).toMatch(/^<tr aria-current="step">/);
 		expect(steps[2]).toMatch(
-			/<td>34 h<\/td>\s*<td><small>No tasks yet<\/small><\/td>\s*<td><select name="step-status"/,
+			/<td>34 h<\/td>\s*<td><small>No tasks yet<\/small><\/td>\s*<td><div class="controls"><select name="step-status"/,
 		);
 		expect(choices(steps[2] ?? "")).toContain("todo:To do*");
 		expect(choices(steps[3] ?? "")).toContain("skipped:Skipped*!");
 		expect(steps.filter((row) => row.includes("aria-current"))).toHaveLength(1);
 	});
 
-	it("shows each step's task progress, with a Tasks button when it has tasks (D37)", () => {
+	it("shows each step's task progress, its count a link to the tasks when it has some (D37, D41)", () => {
 		const [devops, docker] = rows(pathView(path).text);
 		const view = pathView(path).text;
 
+		// Status is the last column: Skip sits beside the dropdown, with no column of its own.
 		expect(view).toContain(
-			'<th scope="col">Tasks</th><th scope="col">Status</th>',
+			'<th scope="col">Tasks</th><th scope="col">Status</th></tr>',
 		);
 		expect(devops).toContain('<progress value="2" max="2"');
-		expect(devops).toContain("<small>2 / 2 tasks (100%)</small>");
+		expect(devops).not.toContain("<small>2 / 2 tasks (100%)</small>");
 		expect(buttons(devops ?? "", "open-tasks")).toEqual([
-			expect.stringContaining(
-				'data-position="1" aria-label="Tasks for DevOps"',
-			),
+			'<button type="button" class="link" data-action="open-tasks" data-position="1" aria-label="Tasks for DevOps: 2 / 2 tasks (100%)">',
 		]);
 		expect(docker).toContain("No tasks yet");
 		expect(buttons(docker ?? "", "open-tasks")).toEqual([]);
@@ -324,8 +332,11 @@ describe("standup mode in the Next step card (D38)", () => {
 		const view = pathView(path).text;
 
 		expect(buttons(card(view), "standup")).toEqual([
-			'<button type="button" class="quiet" data-action="standup">',
+			'<button type="button" class="icon" aria-label="I have 20 minutes" data-tooltip="I have 20 minutes" data-action="standup">',
 		]);
+		expect(card(view)).toContain(
+			`data-action="standup">${icon("timer").text}</button>`,
+		);
 		expect(buttons(view, "standup")).toHaveLength(1);
 		expect(view).not.toContain('id="standup"');
 		const finished = {

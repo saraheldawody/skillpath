@@ -2,6 +2,7 @@ import type { AiStatus, Catalog, GoalUnderstanding } from "../api/schemas.js";
 import type { Goal, Profile, ProfileSkill } from "../domain/profile.js";
 import { listNames } from "../domain/text.js";
 import { html, type SafeHtml } from "./html.js";
+import { iconButton } from "./icons.js";
 
 // What the badge and the profile part of the page show (D32), laid out as
 // cards (D34). Pure: the form's field names here are the ones profile-form.ts
@@ -36,7 +37,7 @@ export function skillRowView(name = "", level = 1): SafeHtml {
 	return html`<div class="skill-row">
 	<input name="skill-name" list="skill-names" value="${name}" maxlength="100" placeholder="A skill, for example Docker" aria-label="Skill">
 	<select name="skill-level" aria-label="Level">${levelOptions(level)}</select>
-	<button type="button" class="quiet" data-action="remove-skill-row" aria-label="Remove ${name || "this skill"}">×</button>
+	${iconButton("close", "Remove", html`data-action="remove-skill-row"`, `Remove ${name || "this skill"}`)}
 </div>`;
 }
 

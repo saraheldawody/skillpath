@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NamedPath, NamedStep, StepTasks } from "../../src/api/schemas.js";
+import { closeForm } from "../../src/web/icons.js";
 import {
 	taskCountText,
 	taskProgressView,
@@ -77,13 +78,17 @@ describe("taskCountText and taskProgressView (D37)", () => {
 });
 
 describe("tasksCell (D37)", () => {
-	it("has the bar and a Tasks button for the step", () => {
+	it("has the bar, then the count as a link that opens the step's tasks (D41)", () => {
 		const cell = tasksCell(docker).text;
 
-		expect(cell).toContain("<progress");
-		expect(cell).toContain(
-			'<button type="button" class="quiet" data-action="open-tasks" data-position="2" aria-label="Tasks for Docker">Tasks</button>',
+		expect(cell).toMatch(
+			/^<progress value="1" max="4" aria-label="Tasks done"><\/progress>\s*<button /,
 		);
+		expect(cell).toContain(
+			'<button type="button" class="link" data-action="open-tasks" data-position="2" aria-label="Tasks for Docker: 1 / 4 tasks (25%)">1 / 4 tasks (25%)</button>',
+		);
+		// The count is the button: it is not shown a second time.
+		expect(cell.split("1 / 4 tasks (25%)")).toHaveLength(3);
 	});
 
 	it("has no Tasks button for a step without tasks", () => {
@@ -122,11 +127,13 @@ describe("tasksDialogView (D37)", () => {
 		expect(view).toContain("Run a database &lt;container&gt;.");
 	});
 
-	it("has a place for an error and a Close button that closes the dialog", () => {
+	it("has a place for an error, and a Close button in its title that closes the dialog (D41)", () => {
 		expect(view).toContain('<p id="tasks-message" role="alert"></p>');
-		expect(view).toContain(
-			'<form method="dialog"><button type="submit" class="quiet">Close</button></form>',
+		expect(view).toMatch(
+			/^<header><h3 id="tasks-title">Docker: Level 0 → 3<\/h3><form method="dialog">/,
 		);
+		expect(view).toContain(`${closeForm.text}</header>`);
+		expect(view).not.toContain("<footer>");
 	});
 
 	it("says when the step is done or skipped", () => {

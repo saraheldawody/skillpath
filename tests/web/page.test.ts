@@ -6,6 +6,7 @@ import { buildApp } from "../../src/app.js";
 import { openDatabase } from "../../src/db/client.js";
 import { createFakeClient } from "../../src/llm/fake-client.js";
 import { loadDataset } from "../../src/load-data.js";
+import { iconNamed } from "../../src/web/icons.js";
 import { gapView } from "../../src/web/path-view.js";
 import { profileFormView } from "../../src/web/profile-view.js";
 import { offTabNote, tabs } from "../../src/web/tabs.js";
@@ -163,6 +164,7 @@ describe("the page (D32)", () => {
 			"card",
 			"checklist",
 			"choices",
+			"icon",
 			"quiet",
 			"skill-head",
 			"skill-row",
@@ -173,7 +175,7 @@ describe("the page (D32)", () => {
 		}
 	});
 
-	it("has a quiet Clear chat button by Send, hidden until there is a chat, and a chat box that scrolls (D36)", async () => {
+	it("has a Clear chat icon by Send, hidden until there is a chat, and a chat box that scrolls (D36, D41)", async () => {
 		const html = await page();
 		const form = html.slice(
 			html.indexOf('<form id="coach-form">'),
@@ -181,29 +183,52 @@ describe("the page (D32)", () => {
 		);
 
 		expect(form).toMatch(
-			/<button type="submit">Send<\/button>\s*<button type="button" class="quiet" data-action="clear-chat" hidden>Clear chat<\/button>/,
+			/<div class="send-row">\s*<button type="submit">Send<\/button>\s*<button type="button" class="icon" data-action="clear-chat" data-icon="trash" aria-label="Clear chat" data-tooltip="Clear chat" hidden><\/button>\s*<small>Ctrl\+Enter sends too\.<\/small>\s*<\/div>/,
+		);
+		expect(html).toMatch(
+			/\.send-row \{ display: flex;[^}]*align-items: center;/,
 		);
 		expect(html).toMatch(/#coach-log \{[^}]*max-height:[^}]*overflow-y: auto;/);
 	});
 
-	it("has an AI calls button beside the badge and a popup for it (D39)", async () => {
+	it("has an AI calls icon beside the badge and a popup for it (D39, D41)", async () => {
 		const html = await page();
 
 		expect(html).toMatch(
-			/<p id="ai-badge" role="status">Checking AI…<\/p>\s*<button type="button" class="quiet" data-action="open-ai-calls">AI calls<\/button>\s*<\/header>/,
+			/<p id="ai-badge" role="status">Checking AI…<\/p>\s*<button type="button" class="icon" data-action="open-ai-calls" data-icon="list" aria-label="AI calls" data-tooltip="AI calls" data-placement="right"><\/button>\s*<\/header>/,
 		);
 		expect(html).toMatch(
 			/<dialog id="ai-calls-dialog" aria-labelledby="ai-calls-title">\s*<article id="ai-calls-body"><\/article>\s*<\/dialog>/,
 		);
 	});
 
-	it("keeps both popups' Close button as wide as its word, by id (D37, D39)", async () => {
+	it("puts the popups' Close icon at the right of their title (D37, D39, D41)", async () => {
 		const html = await page();
 		const style = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
 
 		expect(style).toContain(
-			":is(#tasks-body, #ai-calls-body) footer button { width: auto;",
+			"dialog > article > header { display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; }",
 		);
+		// Only as wide as the icon: after Pico, this wins over its button[type=submit] width.
+		expect(style).toMatch(/\n\t\tbutton\.icon \{[^}]*\swidth: auto;/);
+		expect(html.indexOf("pico.classless.min.css")).toBeLessThan(
+			html.indexOf("<style>"),
+		);
+	});
+
+	it("names only icons we have in its data-icon buttons, each with words for its tooltip and screen readers (D41)", async () => {
+		const html = await page();
+		const marked = html.match(/<button [^>]*data-icon="[^"]*"[^>]*>/g) ?? [];
+
+		expect(marked).toHaveLength(2);
+		for (const button of marked) {
+			const name = button.match(/data-icon="([^"]*)"/)?.[1];
+			const label = button.match(/aria-label="([^"]+)"/)?.[1];
+			expect(iconNamed(name)).toBe(name);
+			expect(label).toBeDefined();
+			expect(button).toContain(`data-tooltip="${label}"`);
+			expect(button).toContain('class="icon"');
+		}
 	});
 
 	it("keeps the AI badge above the tabs, so every tab shows it", async () => {

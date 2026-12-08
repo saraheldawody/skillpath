@@ -17,7 +17,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 ## Decisions
 
 ### D1. Web framework: Fastify
-
 - **When:** day 2
 - **Area:** architecture
 - **Context:** the API needs typed, validated requests and responses, logging, and tests that don't need a running server.
@@ -29,7 +28,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D2. Database: SQLite + Drizzle
-
 - **When:** day 2
 - **Area:** data
 - **Context:** the app needs to store and query the skills data, and judges must be able to run it with no setup.
@@ -41,7 +39,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D3. Interface: API + small web page
-
 - **When:** day 2
 - **Area:** interface
 - **Context:** the demo video needs something clear to show on screen, but the app's logic should stay usable and testable without a UI.
@@ -53,7 +50,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D4. Goals to required skills: hand-made role and prereq files + graph
-
 - **When:** day 2
 - **Area:** data, architecture
 - **Context:** a goal such as "DevOps Engineer" has to become a list of required skills with levels, in a learning order, with time estimates. The challenge's skill graph only has id, name and parent: no roles, no "learn A before B" rules and no time estimates.
@@ -65,7 +61,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D5. Data model: tables for lists, one JSON column for the goal
-
 - **When:** day 2
 - **Area:** data
 - **Context:** a profile has a list of skills (graph skills or custom names, levels 1 to 5) and a goal of one of three kinds (role, stack or project). A learning path has an ordered list of steps. All of it has to be stored in SQLite.
@@ -77,7 +72,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D6. Node version: pnpm downloads Node 24 for the project
-
 - **When:** day 3
 - **Area:** tooling
 - **Context:** the SQLite driver needs Node 22 or newer and crashes with a segmentation fault on Node 20. Node 20 is the default on my machine and may be what judges have, and `pnpm check` crashed in my terminal.
@@ -89,7 +83,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D7. Tests in a separate tests/ folder
-
 - **When:** day 3
 - **Area:** testing
 - **Context:** test files sat next to the code they test (src/app.test.ts beside src/app.ts), and the build compiled them into dist/ with the app.
@@ -101,7 +94,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D8. Gap choices: one table, one row per skill
-
 - **When:** day 3
 - **Area:** data
 - **Context:** users can add a skill to their gap or remove one from it. These choices are saved on the profile, so the gap stays the same the next time it is computed.
@@ -113,7 +105,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D9. Path ordering: topological sort over hand-written prereqs
-
 - **When:** day 3
 - **Area:** algorithm
 - **Context:** the gap is a set of skills, and the path has to put them in a learning order: a parent before its child, and A before B for every pair in prereqs.json. D4 chose that data; this decision is how to use it.
@@ -125,7 +116,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D10. Rebuilding a path keeps the old ones
-
 - **When:** day 3
 - **Area:** data
 - **Context:** POST /profiles/:id/path can run again after the profile changes. Each saved step has a status (todo, done or skipped), so the question was what happens to the path saved before.
@@ -137,7 +127,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D11. Order ready steps by importance, then hours, then name
-
 - **When:** day 3
 - **Area:** domain / algorithm
 - **Context:** the brief and README give no rule for the path order. Many steps are free to start at the same time, and we need a sensible and stable order. This replaces the tie rule in D9 (prerequisite steps first, then shorter steps, then the gap's order).
@@ -149,7 +138,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D12. Bad LLM settings stop start-up; a missing key turns AI off
-
 - **When:** day 3
 - **Area:** error handling
 - **Context:** the LLM settings come from env variables: `LLM_PROVIDER`, `LLM_MODEL`, `ANTHROPIC_API_KEY`, `LLM_TIMEOUT_MS` and `LLM_FAULT`. A missing key must not stop the app: it runs in "AI off" mode with the non-LLM fallbacks. The question was what to do when a setting is set but invalid, such as `LLM_FAULT=timout`.
@@ -161,7 +149,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D13. Object output through generateText, not the deprecated generateObject
-
 - **When:** day 3
 - **Area:** agent setup
 - **Context:** the real LlmClient calls Claude through the Vercel AI SDK and needs a typed object back, parsed with the request's Zod schema. In the installed AI SDK 7.1, `generateObject` (named in the plan) is deprecated, and its first call prints a deprecation warning to the server's output.
@@ -173,7 +160,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D14. A seventh LLM error kind for requests the provider rejects
-
 - **When:** day 3
 - **Area:** error handling
 - **Context:** the plan maps an abort to timeout, HTTP 429 to rate-limit, 5xx or network errors to provider-down and schema failures to invalid-output. Other 4xx answers (a bad request, a bad key, an unknown model, a request that is too large) had no kind.
@@ -185,7 +171,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D15. LLM_FAULT returns its error at once, without calling the model
-
 - **When:** day 3
 - **Area:** error handling
 - **Context:** `LLM_FAULT` makes every LLM call fail on purpose, to show that each AI feature falls back and, later, to exercise the retry and circuit-breaker code. The question was how real that failure should be.
@@ -197,7 +182,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D16. AI provider and SDK: Anthropic Claude through the Vercel AI SDK
-
 - **When:** day 2
 - **Area:** agent setup
 - **Context:** the agent feature needs an LLM that returns objects checked by a Zod schema, and the app must still work without it. The starter's `.env.example` names `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY`.
@@ -209,7 +193,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D17. Failure strategy: retries, one repair and a circuit breaker, written by hand
-
 - **When:** day 3
 - **Area:** error handling
 - **Context:** LLM calls fail in different ways (D14), and the app must stay fast and fall back when the provider is down. The plan: retry timeout, rate-limit and provider-down up to 2 times, after about 0.5 s and 1.5 s; repair an invalid-output once by asking again with what was wrong; after 3 failures in a row, answer circuit-open for 60 s without calling the AI; log each call, never the key or the prompts. Three points were open.
@@ -221,7 +204,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D18. Project goals keep a target level per skill
-
 - **When:** day 3
 - **Area:** data
 - **Context:** a project goal (free text) stored only `skillIds`, all at target level 3. The next step asks the AI for the level (1 to 5) each skill of the goal needs, and the gap and the path should use it.
@@ -233,7 +215,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D19. Free-text goals: the AI suggests skills, the user confirms before anything is saved
-
 - **When:** day 3
 - **Area:** agent design
 - **Context:** the role file cannot read a goal such as "I want to build a RAG chatbot for my team". The AI gets the goal and the skill list (id and name only) and answers `{ skills: [{ skillId or null, customName?, level 1-5, why }] }`. Code removes ids that are not in the graph, keeps at most 8 skills, and labels the others "not in skill graph". The question was whether this step also saves the goal.
@@ -245,7 +226,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D20. Fallback: find skill names in the goal's own words
-
 - **When:** day 3
 - **Area:** algorithm
 - **Context:** when the AI is off or fails, a free-text goal still needs skills. The plan: search the goal text with `findSkillByName`, then ask the user to confirm the result or pick a role.
@@ -257,7 +237,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D21. Path tips: the AI suggests, code checks and decides what changes
-
 - **When:** day 4
 - **Area:** agent design
 - **Context:** the AI gets the user's skills (names and levels) and the path steps, and answers keep, shorten (new hours and a reason) or skip for each step, as in "You know Java generics, so TypeScript generics will be fast". Given rules: the reason names a skill the user has, hours drop by at most 50%, goal skills are never skipped, made-up steps are ignored, and without the AI the path stays as it is with "AI tips not available right now". Open: when tips apply, how code checks the reason, and the cases those rules leave out.
@@ -269,7 +248,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D22. AI tips are saved as three columns on path steps
-
 - **When:** day 4
 - **Area:** data
 - **Context:** a tip changes a step's hours or status, and the screen should still show why when it reads the path later, as in "12 h instead of 24 h, because...".
@@ -281,7 +259,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D23. Every answer that used AI says so in one meta field
-
 - **When:** day 4
 - **Area:** interface
 - **Context:** two answers use AI: goal suggestions (D19) gave `source` and `message` at the top level, and a new path (D21) gave `tips: { source: ai, none or fallback, message? }`. The screen will show the source as a small badge, so each answer that used AI should say it the same way: `meta: { source: "ai" | "fallback", note? }`. Open: what an answer made without the AI says, what happens to the old fields, and when there is a note.
@@ -293,7 +270,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D24. A saved path keeps how its AI tips were made
-
 - **When:** day 4
 - **Area:** data
 - **Context:** a path's tips are made once, when it is built (D21), but the screen will usually load the path later with `GET /profiles/:id/path`. Without saving it, the badge would vanish on reload.
@@ -305,7 +281,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D25. Progress: any order, counted in hours, steps named by position
-
 - **When:** day 4
 - **Area:** algorithm
 - **Context:** steps of a saved path can be marked done or skipped (`POST /paths/:id/steps/:stepId/done` and `/skip`), and `GET /paths/:id/next` gives the next step and a summary: percent done, hours left, weeks left. The next step is the first todo step whose earlier steps are all done or skipped. A saved path is in prerequisite order (D9) and keeps it, so that is simply the first todo step, and no prerequisite data is needed. Open: whether steps can be marked out of order, what a second mark does, what percent done counts, and what names a step.
@@ -317,7 +292,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D26. Path changes keep progress: rebuild, match by skill, save a new version
-
 - **When:** day 4
 - **Area:** algorithm
 - **Context:** the brief asks what happens when the path changes. After a goal or skills change the path must follow, but the user may have done steps of the old one (D25). D10 kept old paths, but each rebuilt path started at todo.
@@ -329,7 +303,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D27. Paths get a stored version number
-
 - **When:** day 4
 - **Area:** data
 - **Context:** each rebuild or replan saves a new path and keeps the old one (D10), and the version number should go up each time.
@@ -341,7 +314,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D28. Path edits: one set of rules for the buttons and the agent; the user confirms goal skips
-
 - **When:** day 4
 - **Area:** agent design
 - **Context:** the agent will change the path through tools, and the screen's buttons make the same changes by hand. Given rules: a move must not put a skill before its prerequisite, and a goal skill is skipped only if the user confirms. Until now any step could be skipped (D25).
@@ -353,7 +325,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D29. Agent tools: our own tool objects, scoped to one profile, steps named by skill id
-
 - **When:** day 4
 - **Area:** agent design
 - **Context:** the path negotiator (capability 5) changes the path through seven tools, from getProfile to removeSkillFromGoal. Each has a Zod input and calls the domain functions the buttons use (D28); a refused call returns `{ ok: false, reason }`, which the agent must explain.
@@ -365,7 +336,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D30. Agent loop: a tool run behind our LLM client, never retried, changes listed by code
-
 - **When:** day 4
 - **Area:** agent design
 - **Context:** the path negotiator answers `POST /profiles/:id/agent` (the message and the last 6 turns) with generateText and the tools (D29): at most 5 steps, a timeout, and a fallback reply that changes nothing. The system prompt says: be honest and short, argue with reasons from the graph, agree with a good point, never claim a change no tool confirmed.
@@ -377,7 +347,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D31. Agent design: an agent with checked tools, not an AI that writes the path
-
 - **When:** day 4
 - **Area:** agent design
 - **Context:** the path negotiator (capability 5) lets the user argue about their path in their own words, and the path must change when the user has a point.
@@ -389,7 +358,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D32. The screen: one TypeScript page bundled by esbuild, not a React app or htmx
-
 - **When:** day 4
 - **Area:** screen
 - **Context:** one plain page shows the AI status, the profile, the gap, the path with its buttons, what a change did, and the coach chat. It must work with AI off, and stay small enough for the five-day window.
@@ -401,7 +369,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D33. The page's parts as tabs, with our own accessible tab bar
-
 - **When:** day 5
 - **Area:** screen
 - **Context:** the page (D32) shows the profile, gap, path, what a change did, and the coach chat one below the other, so the part you need is often a long scroll away. Wanted: one tab each for Profile, Gap, Path and Coach.
@@ -413,7 +380,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D34. The profile form as cards on one page, with a checkbox list for a stack
-
 - **When:** day 5
 - **Area:** screen
 - **Context:** in the Profile tab (D33) name, years and hours are three full-width boxes stacked on top of each other; the group titles look like plain labels; the remove and Add a skill buttons are as loud as the main button; and a stack goal is a list of 100 skills where you hold Ctrl or Cmd to pick several, so picked skills scroll out of sight and phones handle it badly.
@@ -425,7 +391,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D35. Name, years and hours can change, through their own PUT route
-
 - **When:** day 5
 - **Area:** API
 - **Context:** since D32, name, years and hours were fixed once the profile existed, with no route to change them; to work fewer hours a week, you had to start a new profile. The hours a week are copied into each saved path, so its weeks follow the profile only after a replan; the years only reach the coach.
@@ -437,7 +402,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D36. The coach chat saved on the server, which owns its history
-
 - **When:** day 5
 - **Area:** data
 - **Context:** the coach chat (D30, D32) lived only in the open page: a reload lost it, and the page sent the last 6 turns with each message, so it could send turns the coach never wrote. Wanted: the chat saved, and shown again when you come back.
@@ -449,7 +413,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D37. Tasks per skill drive level progress
-
 - **When:** day 5
 - **Area:** data / domain / interface
 - **Context:** steps were all-or-nothing; users need small, concrete actions and visible progress inside a skill.
@@ -461,7 +424,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D38. Extensions: standup mode, then an AI call log
-
 - **When:** day 5
 - **Area:** extensions / LLM / interface
 - **Context:** tasks per skill (D37) was the first extension. The challenge offers four more, about an hour each: standup mode, missed days, an export (Markdown or .ics) and an AI call log page. AI often makes up links, so the AI must not write links to courses or websites.
@@ -473,7 +435,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D39. AI call log: a wrapper around the client, shown in a popup
-
 - **When:** day 5
 - **Area:** LLM / interface
 - **Context:** D38 chose an AI call log of the last 50 calls, kept in memory. Every AI call goes through one LLM client and names its feature (path-tips, goal-skills, standup, negotiator), but two features can still refuse an answer that passed the schema.
@@ -485,7 +446,6 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Looking back:**
 
 ### D40. Steps get an "in progress" status, set by hand or by the first checked task
-
 - **When:** day 5
 - **Area:** data / domain / interface
 - **Context:** a step was todo, done or skipped. A step whose tasks are started should show as in progress, and the user should be able to set that by hand too, from a status dropdown that replaces the Done button.
@@ -494,6 +454,17 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Why:** a status set by hand has to be stored, and stored once it is the same for the API, the coach and the page. Trade-off: every rule that reads a status had to learn the new one, and a status set by hand can disagree with the tasks, such as To do with tasks checked.
 - **Agent's role:** the agent listed (a), (b) and (c) and recommended (a); I chose (b) and asked for the dropdown in place of the Done button. The agent then listed seven smaller points (skipped steps in the dropdown, unchecking, changes by hand, how in progress counts, the route, the Next step card, the labels), and I took its recommendations. It checked that drizzle-kit's migration rebuilds only `path_steps`, and added a test that upgrades a database with steps, tips and tasks from 0007. Breaking the new rules on purpose (13 changes in the domain, 6 in the route, 10 on the page) made a test fail each time. In headless Chrome with AI off it checked a status set from the card and the table, a step started by its first task, a skipped step showing Skipped and set back to To do, Done in the card moving it on with the focus on the step's row, a failed save putting the dropdown back, and the statuses after a reload. TODO(Sarah): add how you steered the agent here, if you did.
 - **Commits:** `8bf6816`, `612f2b2`, `e703c15`
+- **Looking back:**
+
+### D41. A compact page: icon buttons with tooltips, the task count as a link, tighter spacing
+- **When:** day 5
+- **Area:** screen
+- **Context:** the tabs had large gaps, tall table rows, a Tasks button beside each task count, and text buttons (Skip, the remove buttons, Close, AI calls, I have 20 minutes, Clear chat) that took more room than their rows. Wanted: everything aligned and tighter, the task count itself opening the task popup, and icons for buttons with their words shown on hover.
+- **Options considered:** for the icons, (a) small SVG icons from Lucide (ISC licence) inside our own code, drawn in the text colour; (b) Unicode symbols such as × and ⏭; (c) an icon font from a CDN. For the words, (a) Pico's `data-tooltip` plus an `aria-label`; (b) the `title` attribute.
+- **Choice:** SVG icons (a) with Pico's tooltip (a). Smaller choices: only the small or repeated buttons became icons; buttons that start or save something keep their words (Create profile, Save changes, Add, Send, Find skills, Add a skill, New profile, the skip confirmations), and so do the tabs. An icon button's name for screen readers can say more than its tooltip, such as "Skip Docker". The task count is a button styled as a link, and the Tasks buttons go; "No tasks yet" stays plain text. Skip sits beside the status dropdown, so the Mark column goes, and the popups' Close moves into their title bar. The spacing comes from Pico's own settings, a step smaller, with thinner table cells, and the text no longer grows on wide screens. `app.ts` fills the two icons in `index.html` from the same list, and the licence notices sit in `icons.ts`.
+- **Why:** SVG icons look the same on every system and follow the colours and dark mode; Unicode symbols differ between fonts, and some show as emoji on phones; an icon font is a second CDN file to pin and hash, for five icons. Pico's tooltip shows on hover and on keyboard focus, while `title` shows only on hover, after a delay. Trade-off: an icon is less obvious to a new user than a word, a tap on a phone does not show the tooltip, and the path table is still wider than a phone screen.
+- **Agent's role:** the agent took screenshots of every tab at desktop and phone width and in dark mode, listed six points with a recommendation each (the icons, which buttons, tooltips, the task count, the spacing, and room in this file by dropping the blank line under each heading), and I took all six. Breaking the new markup on purpose (28 changes in the views, 4 in the page) made a test fail each time, once the agent added checks for which icon each button shows; removing the call in `app.ts` that fills the page's two icons is caught only in the browser. It compared screenshots before and after, fixed the AI calls icon sitting below the badge, and checked that the tooltips show on hover and on keyboard focus, with the Close tooltip kept inside the popup. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:**
 - **Looking back:**
 
 ## Anything else

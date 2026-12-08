@@ -16,6 +16,7 @@ import { aiCallsProblemView, aiCallsView } from "./ai-calls-view.js";
 import { createApi } from "./api.js";
 import { chatView, confirmSkipMessage } from "./coach-view.js";
 import { html, type SafeHtml } from "./html.js";
+import { icon, iconNamed } from "./icons.js";
 import { diffView, gapView, hoursNote, pathView } from "./path-view.js";
 import {
 	aboutFromFields,
@@ -97,6 +98,14 @@ function find<T extends Element>(
 
 function show(target: Element, view: SafeHtml): void {
 	target.innerHTML = view.text;
+}
+
+/** Puts its icon into each button that index.html marks with data-icon (D41). */
+function fillIcons(): void {
+	for (const el of document.querySelectorAll<HTMLElement>("[data-icon]")) {
+		const name = iconNamed(el.dataset.icon);
+		if (name !== undefined) show(el, icon(name));
+	}
 }
 
 function renderBadge(state: State): void {
@@ -818,6 +827,7 @@ function listen(state: State): void {
 }
 
 async function start(): Promise<void> {
+	fillIcons();
 	const [status, catalog] = await Promise.all([api.status(), api.catalog()]);
 	if (!catalog.ok) {
 		throw new Error(`The page could not load: ${catalog.message}.`);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Catalog } from "../../src/api/schemas.js";
 import type { Profile } from "../../src/domain/profile.js";
+import { icon } from "../../src/web/icons.js";
 import {
 	badgeText,
 	levelOptions,
@@ -85,12 +86,12 @@ describe("skillRowView", () => {
 		);
 	});
 
-	it("is a row app.ts can remove, with a quiet remove button named after the skill (D34)", () => {
+	it("is a row app.ts can remove, with an icon remove button named after the skill (D34, D41)", () => {
 		const row = skillRowView("Linux", 2).text;
 
 		expect(row).toMatch(/^<div class="skill-row">/);
 		expect(row).toContain(
-			'<button type="button" class="quiet" data-action="remove-skill-row" aria-label="Remove Linux">',
+			`<button type="button" class="icon" aria-label="Remove Linux" data-tooltip="Remove" data-action="remove-skill-row">${icon("close").text}</button>`,
 		);
 		expect(skillRowView().text).toContain('aria-label="Remove this skill"');
 	});
@@ -244,7 +245,11 @@ describe("profileFormView's layout (D34)", () => {
 				'<button type="submit">',
 			]);
 			expect(others.length).toBeGreaterThan(1);
-			for (const button of others) expect(button).toContain('class="quiet"');
+			// Each other button has an outline, or is an icon with no box (D41).
+			for (const button of others) {
+				expect(button).toMatch(/class="(quiet|icon)"/);
+			}
+			expect(others.some((b) => b.includes('class="quiet"'))).toBe(true);
 		},
 	);
 
