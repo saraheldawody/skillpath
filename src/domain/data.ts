@@ -243,6 +243,12 @@ function parseFile<T>(
 	return undefined;
 }
 
+/** What the data files hold, in one line, for `pnpm seed`. */
+export function describeDataset(dataset: Dataset): string {
+	const { skills, prereqs, roles, tasks } = dataset;
+	return `The data files are valid: ${skills.length} skills, ${prereqs.length} prerequisites, ${roles.length} roles and ${tasks.length} tasks, with the hour estimates. Nothing to write: the server reads them each time it starts.`;
+}
+
 function formatPath(path: readonly PropertyKey[]): string {
 	const text = path
 		.map((key) => (typeof key === "number" ? `[${key}]` : `.${String(key)}`))

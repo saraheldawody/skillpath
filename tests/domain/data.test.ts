@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	DataError,
 	type Dataset,
+	describeDataset,
 	type Estimates,
 	kebabName,
 	type Prereq,
@@ -380,5 +381,21 @@ describe("DataError", () => {
 			"Invalid data files (2 problems):\n- first\n- second",
 		);
 		expect(err.problems).toEqual(["first", "second"]);
+	});
+});
+
+describe("describeDataset", () => {
+	it("says what the data files hold, for pnpm seed", () => {
+		// Only the counts matter here, so each differs: 4, 2, 3 and 5.
+		const dataset: Dataset = {
+			...parseDataset(valid),
+			prereqs: [prereq, prereq],
+			roles: [role, role, role],
+			tasks: [task, task, task, task, task],
+		};
+
+		expect(describeDataset(dataset)).toBe(
+			"The data files are valid: 4 skills, 2 prerequisites, 3 roles and 5 tasks, with the hour estimates. Nothing to write: the server reads them each time it starts.",
+		);
 	});
 });
