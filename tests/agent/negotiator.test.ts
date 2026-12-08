@@ -9,6 +9,7 @@ import { type CoachTurn, maxChatText } from "../../src/api/schemas.js";
 import { openDatabase } from "../../src/db/client.js";
 import { getLatestPath } from "../../src/db/paths.js";
 import { createProfile } from "../../src/db/profiles.js";
+import type { Dataset } from "../../src/domain/data.js";
 import type { LlmError } from "../../src/llm/client.js";
 import {
 	type AgentScript,
@@ -26,6 +27,15 @@ const dataset = loadDataset();
  * Kubernetes needs DevOps (its parent) and Docker.
  */
 async function setup(first: FakeReply, ...rest: FakeReply[]) {
+	return setupWith(dataset, first, ...rest);
+}
+
+/** As setup, with other data files, such as a task changed for a test. */
+async function setupWith(
+	dataset: Dataset,
+	first: FakeReply,
+	...rest: FakeReply[]
+) {
 	const db = openDatabase(":memory:");
 	const llm = createFakeClient(first, ...rest);
 	const profile = createProfile(db, {
@@ -92,8 +102,10 @@ describe("createNegotiator (D30)", () => {
 				"getProfile",
 				"getPath",
 				"explainStep",
+				"getStepTasks",
 				"moveStep",
 				"skipStep",
+				"setTaskDone",
 				"addSkillToGoal",
 				"removeSkillFromGoal",
 			],
@@ -110,6 +122,10 @@ describe("createNegotiator (D30)", () => {
 			"Argue with reasons from the skill graph and the prerequisites",
 			"When the user has a good point, agree",
 			"Never say you changed something unless the tool returned ok: true",
+			"the tasks inside each step",
+			"pick an available task of the next step",
+			"Check a task with setTaskDone only when the user says they did it, and uncheck it when they say they did not",
+			"A locked task needs the tasks before it",
 			"13: Docker",
 			"88: Kubernetes",
 		]) {
@@ -333,6 +349,135 @@ describe("createNegotiator (D30)", () => {
 		expect(order()?.some((step) => step.startsWith("Docker:"))).toBe(false);
 	});
 
+	it("lists checked and unchecked tasks, written by code, with the step's new status (D42)", async () => {
+		const description = (id: string) =>
+			dataset.tasks.find((task) => task.id === id)?.description;
+		const { ask, order } = await setup(
+			agent({
+				calls: [
+					{
+						tool: "setTaskDone",
+						input: { taskId: "docker-write-dockerfile", done: true },
+					},
+					{
+						tool: "setTaskDone",
+						input: { taskId: "devops-map-release-steps", done: true },
+					},
+					{
+						tool: "setTaskDone",
+						input: { taskId: "devops-automate-tests-on-push", done: true },
+					},
+					{
+						tool: "setTaskDone",
+						input: { taskId: "docker-write-dockerfile", done: false },
+					},
+				],
+				reply: "DevOps is done. I unchecked the Dockerfile task.",
+			}),
+		);
+
+		const answer = await ask(
+			"I did both DevOps tasks, but not the Dockerfile.",
+		);
+
+		expect(answer.changes).toEqual([
+			{
+				tool: "setTaskDone",
+				skillId: 13,
+				skillName: "Docker",
+				summary:
+					"Checked the Docker task: Write a Dockerfile for a small Node.js app and run it locally. Docker is now in progress.",
+			},
+			{
+				tool: "setTaskDone",
+				skillId: 177,
+				skillName: "DevOps",
+				summary: `Checked the DevOps task: ${description("devops-map-release-steps")} DevOps is now in progress.`,
+			},
+			{
+				tool: "setTaskDone",
+				skillId: 177,
+				skillName: "DevOps",
+				summary: `Checked the DevOps task: ${description("devops-automate-tests-on-push")} DevOps is now done.`,
+			},
+			{
+				tool: "setTaskDone",
+				skillId: 13,
+				skillName: "Docker",
+				// A step in progress stays so: no new status to tell.
+				summary:
+					"Unchecked the Docker task: Write a Dockerfile for a small Node.js app and run it locally.",
+			},
+		]);
+		expect(order()).toEqual([
+			"Git:todo",
+			"DevOps:done",
+			"Linux:todo",
+			"Docker:in-progress",
+			"Kubernetes:todo",
+		]);
+	});
+
+	it("makes a task's text a sentence in the change line, if the data has no full stop (D42)", async () => {
+		const tasks = dataset.tasks.map((task) =>
+			task.id === "docker-write-dockerfile"
+				? { ...task, description: "Write a Dockerfile" }
+				: task,
+		);
+		const { ask } = await setupWith(
+			{ ...dataset, tasks },
+			agent({
+				calls: [
+					{
+						tool: "setTaskDone",
+						input: { taskId: "docker-write-dockerfile", done: true },
+					},
+				],
+				reply: "Checked.",
+			}),
+		);
+
+		const answer = await ask("I wrote the Dockerfile.");
+
+		expect(answer.changes.map((change) => change.summary)).toEqual([
+			"Checked the Docker task: Write a Dockerfile. Docker is now in progress.",
+		]);
+	});
+
+	it("lists no change for a task already as asked, a locked task or an unknown one (D42)", async () => {
+		const { ask, llm, order } = await setup(
+			agent({
+				calls: [
+					{ tool: "getStepTasks", input: { skillId: 13 } },
+					{
+						tool: "setTaskDone",
+						input: { taskId: "docker-run-official-image", done: false },
+					},
+					{
+						tool: "setTaskDone",
+						input: { taskId: "docker-persist-with-volume", done: true },
+					},
+					{
+						tool: "setTaskDone",
+						input: { taskId: "docker-fly-to-mars", done: true },
+					},
+				],
+				reply: "The volume task needs Docker level 2 first.",
+			}),
+		);
+
+		const answer = await ask("I added a volume, and I never ran an image.");
+
+		expect(answer.changes).toEqual([]);
+		expect(llm.toolCalls.map((call) => call.output)).toMatchObject([
+			{ ok: true, summary: { done: 0, total: 4 } },
+			{ ok: true, changed: false },
+			{ ok: false, reason: expect.stringContaining("needs Docker level 2") },
+			{ ok: false, reason: expect.stringContaining("there is no task") },
+		]);
+		expect(order()).toEqual(asIs);
+	});
+
 	it("tidies the reply and cuts a long one", async () => {
 		const long = "word ".repeat(1000);
 		const tidy = await setup(agent({ reply: "  Fine,\n\n  thanks.  " }));
@@ -344,6 +489,12 @@ describe("createNegotiator (D30)", () => {
 });
 
 describe("when the AI fails (D30)", () => {
+	it("says what still works without it: the buttons and the task list (D42)", () => {
+		expect(fallbackReply).toBe(
+			"The AI coach is not available right now. You can still move or skip steps with the buttons, and check tasks in the Path tab.",
+		);
+	});
+
 	const everyError: LlmError[] = [
 		{ kind: "timeout" },
 		{ kind: "rate-limit" },

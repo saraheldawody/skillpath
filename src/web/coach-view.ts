@@ -27,9 +27,9 @@ export function confirmSkipMessage(
  */
 function changesView(answer: AgentAnswer): SafeHtml {
 	if (answer.changes.length === 0) {
-		return html`<p><small>Your path did not change.</small></p>`;
+		return html`<p><small>Your path and tasks did not change.</small></p>`;
 	}
-	return html`<p><small>What changed in your path (see the Path tab):</small></p>
+	return html`<p><small>What changed in your path and tasks (see the Path tab):</small></p>
 <ul>${answer.changes.map((change) => html`<li>${change.summary}</li>`)}</ul>`;
 }
 

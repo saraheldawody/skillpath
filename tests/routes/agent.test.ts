@@ -112,6 +112,47 @@ describe("POST /profiles/:id/agent (D30)", () => {
 		expect(llm.agentRequests[1]?.messages).toHaveLength(3);
 	});
 
+	it("checks a task for the user, answers with it, saves it in the chat, and the task list shows it (D42)", async () => {
+		const { app, talk, id, steps, chat } = await start({
+			agent: {
+				calls: [
+					{ tool: "getStepTasks", input: { skillId: 13 } },
+					{
+						tool: "setTaskDone",
+						input: { taskId: "docker-write-dockerfile", done: true },
+					},
+				],
+				reply: "Nice: the Dockerfile task is checked.",
+			},
+		});
+
+		const res = await talk({ message: "I wrote the Dockerfile." });
+		const position = (await steps()).indexOf("Docker:in-progress") + 1;
+		const tasks = await app.inject({
+			method: "GET",
+			url: `/profiles/${id}/path/steps/${position}/tasks`,
+		});
+
+		expect(res.statusCode).toBe(200);
+		const change = {
+			tool: "setTaskDone",
+			skillId: 13,
+			skillName: "Docker",
+			summary:
+				"Checked the Docker task: Write a Dockerfile for a small Node.js app and run it locally. Docker is now in progress.",
+		};
+		expect(res.json().changes).toEqual([change]);
+		expect((await chat()).turns.at(-1)).toMatchObject({
+			role: "assistant",
+			answer: { changes: [change] },
+		});
+		expect(position).toBeGreaterThan(0);
+		expect(tasks.json()).toMatchObject({
+			status: "in-progress",
+			summary: { done: 1, total: 4 },
+		});
+	});
+
 	it("lists a goal skip the rules refused, for the page's button (D32)", async () => {
 		const { talk, steps } = await start({
 			agent: {

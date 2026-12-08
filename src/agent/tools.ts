@@ -2,6 +2,11 @@ import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { getLatestPath, saveStepOrder, saveStepStatuses } from "../db/paths.js";
 import { getProfile, saveGapChoice } from "../db/profiles.js";
+import {
+	getDoneTaskIds,
+	getDoneTaskIdsForPath,
+	saveTaskChange,
+} from "../db/tasks.js";
 import type { Dataset } from "../domain/data.js";
 import { explainStep } from "../domain/explain-step.js";
 import * as field from "../domain/fields.js";
@@ -17,12 +22,14 @@ import {
 } from "../domain/path-edits.js";
 import type { GapChoice, Goal, Profile } from "../domain/profile.js";
 import { nextStep, summary } from "../domain/progress.js";
+import { changeTask, stepTasks, taskSummary } from "../domain/tasks.js";
 import type { LlmClient } from "../llm/client.js";
 import { createPlanner } from "../planner.js";
 
 // The path negotiator's tools (D29). Each one parses the model's input with
 // Zod and calls the same domain functions as the screen's buttons (D28), so
-// the agent can do nothing a button would refuse.
+// the agent can do nothing a button would refuse. The task tools (D42) use
+// the rules of the task popup (D37, D40).
 
 /**
  * What a tool gives back to the agent: its result, or why it refused. A
@@ -86,11 +93,25 @@ function defineTool<S extends z.ZodType>(tool: {
 	};
 }
 
-const refuse = (reason: string): ToolResult => ({ ok: false, reason });
+/** A refused call, as a tool gives it back. */
+type Refused = Extract<ToolResult, { ok: false }>;
+
+const refuse = (reason: string): Refused => ({ ok: false, reason });
 
 const noInput = z.strictObject({});
 const stepInput = z.strictObject({
 	skillId: field.skillId.describe("The step's skill id, from getPath"),
+});
+/** A task is named by its id, which does not change when steps move (D42). */
+const taskInput = z.strictObject({
+	taskId: z
+		.string()
+		.min(1)
+		.max(200)
+		.describe("The task's id, from getStepTasks"),
+	done: z
+		.boolean()
+		.describe("true to check the task as done, false to uncheck it"),
 });
 
 /** The tools, bound to the app's database, data files and LLM client. */
@@ -103,9 +124,14 @@ export function createAgentTools({
 	const orderData = { graph, prereqs: dataset.prereqs };
 	const plan = createPlanner({ db, dataset, llm });
 	const name = (skillId: number) => skillName(graph, skillId);
+	const tasksById = new Map(dataset.tasks.map((task) => [task.id, task]));
 
-	/** The path as the agent sees it: steps with names, the next step and the progress. */
+	/**
+	 * The path as the agent sees it: steps with names and how many of their
+	 * tasks are done (D42), the next step and the progress.
+	 */
 	function pathView(path: SavedPath) {
+		const doneIds = getDoneTaskIdsForPath(db, path.id);
 		const steps = path.steps.map((step) => ({
 			position: step.position,
 			skillId: step.skillId,
@@ -116,6 +142,7 @@ export function createAgentTools({
 			reason: step.reason,
 			status: step.status,
 			tip: step.tip,
+			tasks: taskSummary(step, dataset.tasks, doneIds),
 		}));
 		const next = nextStep(path);
 		return {
@@ -167,6 +194,20 @@ export function createAgentTools({
 				skillName: name(choice.skillId),
 			})),
 		};
+	}
+
+	/** The newest path and its step for the skill, or why there is none. */
+	function findStep(
+		session: AgentSession,
+		skillId: number,
+	): { ok: true; path: SavedPath; step: SavedPath["steps"][number] } | Refused {
+		const path = getLatestPath(db, session.profileId);
+		if (path === undefined) return refuse("the user has no path yet");
+		const step = path.steps.find((s) => s.skillId === skillId);
+		if (step === undefined) {
+			return refuse(`${name(skillId)} is not in the path`);
+		}
+		return { ok: true, path, step };
 	}
 
 	/** Runs a step change on the newest path and saves it, or says why not. */
@@ -240,16 +281,47 @@ export function createAgentTools({
 				"Explain why a step is in the path and why it is at its place: which goal skills it is for, which steps it needs first and which steps need it.",
 			input: stepInput,
 			run: ({ skillId }, session) => {
-				const path = getLatestPath(db, session.profileId);
-				if (path === undefined) return refuse("the user has no path yet");
-				const step = path.steps.find((s) => s.skillId === skillId);
-				const explained =
-					step === undefined
-						? undefined
-						: explainStep(path, step.position, orderData);
+				const found = findStep(session, skillId);
+				if (!found.ok) return found;
+				const explained = explainStep(
+					found.path,
+					found.step.position,
+					orderData,
+				);
 				return explained === undefined
 					? refuse(`${name(skillId)} is not in the path`)
 					: { ok: true, explanation: explained };
+			},
+		}),
+		defineTool({
+			name: "getStepTasks",
+			description:
+				"Read a step's tasks: small actions that raise the user's level in the step's skill. Each has an id, what to do, the level it needs, the level it leads to, and a status: done, available, or locked until the tasks before it are done. Also gives the user's current level in the step and how many tasks are done. Some steps have no tasks.",
+			input: stepInput,
+			run: ({ skillId }, session) => {
+				const found = findStep(session, skillId);
+				if (!found.ok) return found;
+				const { step } = found;
+				const doneIds = getDoneTaskIds(db, session.profileId);
+				return {
+					ok: true,
+					step: {
+						position: step.position,
+						skillId: step.skillId,
+						skillName: name(step.skillId),
+						fromLevel: step.fromLevel,
+						toLevel: step.toLevel,
+						status: step.status,
+					},
+					summary: taskSummary(step, dataset.tasks, doneIds),
+					tasks: stepTasks(step, dataset.tasks, doneIds).map((task) => ({
+						id: task.id,
+						description: task.description,
+						requiredLevel: task.requiredLevel,
+						unlocksLevel: task.unlocksLevel,
+						status: task.status,
+					})),
+				};
 			},
 		}),
 		defineTool({
@@ -287,6 +359,54 @@ export function createAgentTools({
 						}),
 					saveStepStatuses,
 				),
+		}),
+		defineTool({
+			name: "setTaskDone",
+			description:
+				"Check a task as done when the user says they did it, or uncheck it when they say they did not. The rules of the task list on the screen apply: a locked task cannot be checked until the tasks before it are done; checking the step's last task marks the step done, and checking a task of a to-do step starts it. Returns whether anything changed, and the step's status before and after.",
+			input: taskInput,
+			run: ({ taskId, done }, session) => {
+				const path = getLatestPath(db, session.profileId);
+				if (path === undefined) return refuse("the user has no path yet");
+				const task = tasksById.get(taskId);
+				if (task === undefined) {
+					return refuse(
+						`there is no task ${taskId}: use a task id from getStepTasks`,
+					);
+				}
+				const doneBefore = getDoneTaskIds(db, session.profileId);
+				const changed = changeTask(path, task, dataset.tasks, doneBefore, done);
+				if (!changed.ok) return refuse(changed.reason);
+				const before = path.steps.find((s) => s.position === changed.position);
+				const saved = saveTaskChange(
+					db,
+					{ profileId: session.profileId, taskId, done },
+					changed.path,
+				);
+				const after = saved?.steps.find((s) => s.position === changed.position);
+				if (before === undefined || after === undefined) {
+					return refuse("the path no longer exists");
+				}
+				return {
+					ok: true,
+					// Setting a task to what it already is changes nothing.
+					changed: doneBefore.has(taskId) !== done,
+					task: {
+						id: task.id,
+						skillId: task.skillId,
+						description: task.description,
+						done,
+					},
+					step: {
+						position: after.position,
+						skillId: after.skillId,
+						skillName: name(after.skillId),
+						statusBefore: before.status,
+						status: after.status,
+					},
+					summary: taskSummary(after, dataset.tasks, changed.doneIds),
+				};
+			},
 		}),
 		defineTool({
 			name: "addSkillToGoal",

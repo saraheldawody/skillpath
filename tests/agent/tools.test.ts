@@ -8,6 +8,7 @@ import { buildApp } from "../../src/app.js";
 import { openDatabase } from "../../src/db/client.js";
 import { getLatestPath, saveStepStatuses } from "../../src/db/paths.js";
 import { createProfile, getProfile } from "../../src/db/profiles.js";
+import { getDoneTaskIds } from "../../src/db/tasks.js";
 import type { NewProfile } from "../../src/domain/profile.js";
 import { createFakeClient } from "../../src/llm/fake-client.js";
 import { loadDataset } from "../../src/load-data.js";
@@ -62,15 +63,17 @@ const order = (path: { steps: { skillId: number }[] } | undefined) =>
 	path?.steps.map((s) => dataset.skillsById.get(s.skillId)?.name);
 
 describe("createAgentTools (D29)", () => {
-	it("gives the seven tools of the brief, each with a description and an input schema", async () => {
+	it("gives the seven tools of the brief and the two task tools (D42), each with a description and an input schema", async () => {
 		const { tools } = await setup();
 
 		expect(tools.map((t) => t.name)).toEqual([
 			"getProfile",
 			"getPath",
 			"explainStep",
+			"getStepTasks",
 			"moveStep",
 			"skipStep",
+			"setTaskDone",
 			"addSkillToGoal",
 			"removeSkillFromGoal",
 		]);
@@ -107,6 +110,11 @@ describe("createAgentTools (D29)", () => {
 			const result = await run(name, { profileId: "someone-else" });
 			expect(!result.ok && result.reason).toMatch(`bad input for ${name}: `);
 		}
+		const tasks = await run("getStepTasks", {
+			skillId: 13,
+			profileId: "someone-else",
+		});
+		expect(!tasks.ok && tasks.reason).toMatch("bad input for getStepTasks: ");
 	});
 });
 
@@ -201,6 +209,20 @@ describe("getPath", () => {
 			reason: "prerequisite",
 			status: "todo",
 			tip: null,
+			tasks: { done: 0, total: 2, percent: 0, currentLevel: 1 },
+		});
+	});
+
+	it("counts each step's done tasks, so progress shows without reading every step (D42)", async () => {
+		const { run } = await setup();
+
+		await run("setTaskDone", { taskId: "docker-write-dockerfile", done: true });
+		const docker = pathOf(await run("getPath", {})).steps[3];
+
+		expect(docker).toMatchObject({
+			skillName: "Docker",
+			status: "in-progress",
+			tasks: { done: 1, total: 4, percent: 25, currentLevel: 1 },
 		});
 	});
 
@@ -212,6 +234,8 @@ describe("getPath", () => {
 			["explainStep", { skillId: 13 }],
 			["moveStep", { skillId: 13, toPosition: 1 }],
 			["skipStep", { skillId: 13 }],
+			["getStepTasks", { skillId: 13 }],
+			["setTaskDone", { taskId: "docker-write-dockerfile", done: true }],
 		] as const) {
 			expect(await run(name, input)).toEqual({
 				ok: false,
@@ -369,6 +393,269 @@ describe("the tools and the screen's buttons share their rules (D28)", () => {
 	});
 });
 
+describe("getStepTasks (D42)", () => {
+	it("lists a step's tasks in order with their status, the level and the count", async () => {
+		const { run } = await setup();
+		await run("setTaskDone", {
+			taskId: "docker-run-official-image",
+			done: true,
+		});
+
+		const result = await run("getStepTasks", { skillId: 13 });
+
+		expect(result).toEqual({
+			ok: true,
+			step: {
+				position: 4,
+				skillId: 13,
+				skillName: "Docker",
+				fromLevel: 0,
+				toLevel: 3,
+				status: "in-progress",
+			},
+			summary: { done: 1, total: 4, percent: 25, currentLevel: 1 },
+			tasks: [
+				{
+					id: "docker-run-official-image",
+					description:
+						"Run a database container from an official image, map its port, and connect to it from your machine.",
+					requiredLevel: 1,
+					unlocksLevel: 2,
+					status: "done",
+				},
+				expect.objectContaining({
+					id: "docker-write-dockerfile",
+					status: "available",
+				}),
+				expect.objectContaining({
+					id: "docker-compose-app-and-db",
+					status: "locked",
+				}),
+				expect.objectContaining({
+					id: "docker-persist-with-volume",
+					requiredLevel: 2,
+					status: "locked",
+				}),
+			],
+		});
+	});
+
+	it("starts at the level the user has, and counts it", async () => {
+		const { run } = await setup({ skills: [{ skillId: 13, level: 2 }] });
+
+		const result = await run("getStepTasks", { skillId: 13 });
+
+		expect(result).toMatchObject({
+			step: { skillName: "Docker", fromLevel: 2, toLevel: 3 },
+			summary: { done: 0, total: 2, percent: 0, currentLevel: 2 },
+			tasks: [
+				{ id: "docker-compose-app-and-db", status: "available" },
+				{ id: "docker-persist-with-volume", status: "available" },
+			],
+		});
+	});
+
+	it("refuses a skill that is not in the path", async () => {
+		const { run } = await setup();
+
+		expect(await run("getStepTasks", { skillId: 97 })).toEqual({
+			ok: false,
+			reason: "Bash is not in the path",
+		});
+	});
+
+	it("gives an empty list and no percent for a step with no tasks", async () => {
+		const { db, llm, profile } = await setup();
+		const tools = createAgentTools({
+			db,
+			dataset: { ...dataset, tasks: [] },
+			llm,
+		});
+		const getStepTasks = tools.find((t) => t.name === "getStepTasks");
+
+		const result = await getStepTasks?.run(
+			{ skillId: 13 },
+			{ profileId: profile.id, confirmedSkips: new Set() },
+		);
+
+		expect(result).toMatchObject({
+			ok: true,
+			summary: { done: 0, total: 0, percent: null, currentLevel: 0 },
+			tasks: [],
+		});
+	});
+});
+
+describe("setTaskDone (D42)", () => {
+	it("checks a task, saves it, and starts a to-do step, as the task list does", async () => {
+		const { db, profile, run, saved } = await setup();
+
+		const result = await run("setTaskDone", {
+			taskId: "docker-write-dockerfile",
+			done: true,
+		});
+
+		expect(result).toEqual({
+			ok: true,
+			changed: true,
+			task: {
+				id: "docker-write-dockerfile",
+				skillId: 13,
+				description:
+					"Write a Dockerfile for a small Node.js app and run it locally.",
+				done: true,
+			},
+			step: {
+				position: 4,
+				skillId: 13,
+				skillName: "Docker",
+				statusBefore: "todo",
+				status: "in-progress",
+			},
+			summary: { done: 1, total: 4, percent: 25, currentLevel: 1 },
+		});
+		expect(saved()?.steps[3]?.status).toBe("in-progress");
+		expect(getDoneTaskIds(db, profile.id)).toEqual(
+			new Set(["docker-write-dockerfile"]),
+		);
+	});
+
+	it("marks the step done with its last task, and opens it again when one is unchecked", async () => {
+		const { db, profile, run, saved } = await setup();
+
+		await run("setTaskDone", {
+			taskId: "devops-map-release-steps",
+			done: true,
+		});
+		const last = await run("setTaskDone", {
+			taskId: "devops-automate-tests-on-push",
+			done: true,
+		});
+		const undone = await run("setTaskDone", {
+			taskId: "devops-map-release-steps",
+			done: false,
+		});
+
+		expect(last).toMatchObject({
+			step: { statusBefore: "in-progress", status: "done" },
+			summary: { done: 2, total: 2, percent: 100, currentLevel: 2 },
+		});
+		expect(undone).toMatchObject({
+			changed: true,
+			task: { done: false },
+			step: { statusBefore: "done", status: "in-progress" },
+		});
+		expect(saved()?.steps[1]?.status).toBe("in-progress");
+		expect(getDoneTaskIds(db, profile.id)).toEqual(
+			new Set(["devops-automate-tests-on-push"]),
+		);
+	});
+
+	it("says nothing changed when the task already is as asked", async () => {
+		const { run, saved } = await setup();
+		await run("setTaskDone", { taskId: "docker-write-dockerfile", done: true });
+		const before = saved();
+
+		const again = await run("setTaskDone", {
+			taskId: "docker-write-dockerfile",
+			done: true,
+		});
+		const notDone = await run("setTaskDone", {
+			taskId: "docker-run-official-image",
+			done: false,
+		});
+
+		expect(again).toMatchObject({
+			ok: true,
+			changed: false,
+			step: { statusBefore: "in-progress", status: "in-progress" },
+		});
+		expect(notDone).toMatchObject({ ok: true, changed: false });
+		expect(saved()).toEqual(before);
+	});
+
+	it("refuses a locked task, an unknown id, a task of a skill not in the path, and bad input, saving nothing", async () => {
+		const { db, profile, run, saved } = await setup();
+		const before = saved();
+
+		expect(
+			await run("setTaskDone", {
+				taskId: "docker-persist-with-volume",
+				done: true,
+			}),
+		).toEqual({
+			ok: false,
+			reason:
+				"This task needs Docker level 2, and you are at level 1. Finish the tasks before it first.",
+		});
+		expect(
+			await run("setTaskDone", { taskId: "docker-fly-to-mars", done: true }),
+		).toEqual({
+			ok: false,
+			reason:
+				"there is no task docker-fly-to-mars: use a task id from getStepTasks",
+		});
+		expect(
+			await run("setTaskDone", { taskId: "bash-first-script", done: true }),
+		).toMatchObject({
+			ok: false,
+			reason: expect.stringContaining("not part of any step"),
+		});
+		for (const input of [
+			{ taskId: "docker-write-dockerfile" },
+			{ taskId: "docker-write-dockerfile", done: "yes" },
+			{ taskId: "", done: true },
+			{ taskId: "x".repeat(201), done: true },
+			{ taskId: "docker-write-dockerfile", done: true, profileId: "x" },
+		]) {
+			const result = await run("setTaskDone", input);
+			expect(!result.ok && result.reason).toMatch(
+				/^bad input for setTaskDone: /,
+			);
+		}
+		expect(saved()).toEqual(before);
+		expect(getDoneTaskIds(db, profile.id).size).toBe(0);
+	});
+
+	it("gives the same refusal and saves the same as the task list's route", async () => {
+		const route = await setup();
+		const tool = await setup();
+		const app = buildApp({ db: route.db, dataset, llm: route.llm });
+		const put = (taskId: string, done: boolean) =>
+			app.inject({
+				method: "PUT",
+				url: `/profiles/${route.profile.id}/tasks/${taskId}`,
+				body: { done },
+			});
+
+		const locked = await put("docker-persist-with-volume", true);
+		await put("docker-write-dockerfile", true);
+		await put("docker-run-official-image", true);
+		await app.close();
+		const refused = await tool.run("setTaskDone", {
+			taskId: "docker-persist-with-volume",
+			done: true,
+		});
+		await tool.run("setTaskDone", {
+			taskId: "docker-write-dockerfile",
+			done: true,
+		});
+		await tool.run("setTaskDone", {
+			taskId: "docker-run-official-image",
+			done: true,
+		});
+
+		expect(locked.statusCode).toBe(409);
+		expect(refused).toEqual({ ok: false, reason: locked.json().message });
+		const statuses = (path: ReturnType<typeof tool.saved>) =>
+			path?.steps.map((step) => step.status);
+		expect(statuses(tool.saved())).toEqual(statuses(route.saved()));
+		expect(getDoneTaskIds(tool.db, tool.profile.id)).toEqual(
+			getDoneTaskIds(route.db, route.profile.id),
+		);
+	});
+});
+
 describe("addSkillToGoal", () => {
 	it("adds the skill, plans the path again as a new version, and gives what changed", async () => {
 		const { run, db, profile, saved } = await setup();
@@ -474,10 +761,12 @@ describe("a session", () => {
 		const otherBefore = getLatestPath(db, other.id);
 
 		await run("moveStep", { skillId: 233, toPosition: 5 });
+		await run("setTaskDone", { taskId: "git-first-repo", done: true });
 		await run("addSkillToGoal", { skillId: 97 });
 
 		expect(saved()?.version).toBe(2);
 		expect(getLatestPath(db, other.id)).toEqual(otherBefore);
 		expect(getProfile(db, other.id)?.gapChoices).toEqual([]);
+		expect(getDoneTaskIds(db, other.id).size).toBe(0);
 	});
 });

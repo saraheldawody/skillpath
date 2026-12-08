@@ -7,3 +7,7 @@ export function listNames(names: readonly string[]): string {
 	if (names.length <= 1) return names[0] ?? "";
 	return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
+
+/** The text as a sentence: with a full stop unless it ends with one already, or with ! or ?. */
+export const asSentence = (text: string): string =>
+	/[.!?]$/.test(text) ? text : `${text}.`;

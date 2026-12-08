@@ -212,6 +212,7 @@ export const agentAnswerSchema = z.strictObject({
 			tool: z.enum([
 				"moveStep",
 				"skipStep",
+				"setTaskDone",
 				"addSkillToGoal",
 				"removeSkillFromGoal",
 			]),
