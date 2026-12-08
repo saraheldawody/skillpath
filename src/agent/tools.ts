@@ -226,7 +226,7 @@ export function createAgentTools({
 		defineTool({
 			name: "getPath",
 			description:
-				"Read the user's newest path: each step with its position, skill, levels, hours, why it is there (goal, prerequisite or added-by-user) and status (todo, done or skipped), then the next step and the progress.",
+				"Read the user's newest path: each step with its position, skill, levels, hours, why it is there (goal, prerequisite or added-by-user) and status (todo, in-progress, done or skipped), then the next step and the progress.",
 			input: noInput,
 			run: (_input, session) => {
 				const path = getLatestPath(db, session.profileId);

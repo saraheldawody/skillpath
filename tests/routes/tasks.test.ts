@@ -182,9 +182,10 @@ describe("PUT /profiles/:id/tasks/:taskId (D37)", () => {
 
 		expect(res.statusCode).toBe(200);
 		const body = res.json<StepTasks>();
+		// The step's first checked task starts it (D40).
 		expect(body).toMatchObject({
 			position: 2,
-			status: "todo",
+			status: "in-progress",
 			summary: { done: 1, total: 4, percent: 25, currentLevel: 1 },
 		});
 		expect(statuses(body)).toEqual([
@@ -193,7 +194,10 @@ describe("PUT /profiles/:id/tasks/:taskId (D37)", () => {
 			`${compose}:locked`,
 			`${volume}:locked`,
 		]);
-		expect((await path()).steps[1]?.tasks).toEqual(body.summary);
+		expect((await path()).steps[1]).toMatchObject({
+			status: "in-progress",
+			tasks: body.summary,
+		});
 	});
 
 	it("unlocks the next level when every task up to it is done", async () => {
@@ -289,17 +293,17 @@ describe("PUT /profiles/:id/tasks/:taskId (D37)", () => {
 		]);
 	});
 
-	it("sets a done step back to todo when one of its tasks is unchecked", async () => {
+	it("sets a done step back to in progress when one of its tasks is unchecked (D40)", async () => {
 		const { setTask, path } = await startWithPath();
 		for (const id of [run, write, compose, volume]) await setTask(id, true);
 
 		const res = (await setTask(run, false)).json<StepTasks>();
 
 		expect(res).toMatchObject({
-			status: "todo",
+			status: "in-progress",
 			summary: { done: 3, percent: 75, currentLevel: 1 },
 		});
-		expect((await path()).steps[1]?.status).toBe("todo");
+		expect((await path()).steps[1]?.status).toBe("in-progress");
 	});
 
 	it("keeps a step marked done by hand done when a task is checked", async () => {
@@ -327,6 +331,7 @@ describe("PUT /profiles/:id/tasks/:taskId (D37)", () => {
 		expect(after.version).toBe(2);
 		expect(after.steps[1]).toMatchObject({
 			skillName: "Docker",
+			status: "in-progress",
 			tasks: { done: 2, total: 4, percent: 50, currentLevel: 2 },
 		});
 	});

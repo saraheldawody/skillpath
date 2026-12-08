@@ -1,6 +1,6 @@
 import type { Task } from "./data.js";
 import type { SavedPath } from "./path.js";
-import { markDone, markTodo } from "./progress.js";
+import { markDone, markInProgress, markTodo } from "./progress.js";
 
 // Tasks per skill (D37): small actions that raise the user's level inside a
 // path step. A profile's progress is the set of its done task ids, kept
@@ -146,11 +146,13 @@ export type TaskChangeResult<P extends SavedPath> =
 
 /**
  * Checks (`done` true) or unchecks one task, and links the step's status to
- * its tasks: checking the step's last task marks the step done, and
- * unchecking a done task of a done step sets the step back to todo. A task
- * can be checked only when it is not locked; unchecking is always allowed.
- * Setting a task to what it already is changes nothing, so a step marked
- * done by hand stays done until one of its done tasks is unchecked.
+ * its tasks (D37, D40): checking the step's last task marks the step done,
+ * and checking another task of a to-do step starts it. Unchecking a done
+ * task of a done step sets it back to in progress, or to todo when no task
+ * stays checked. A step in progress stays in progress, as the user may have
+ * started it by hand. A task can be checked only when it is not locked;
+ * unchecking is always allowed. Setting a task to what it already is
+ * changes nothing, so a status set by hand stays until a task changes.
  */
 export function changeTask<P extends SavedPath>(
 	path: P,
@@ -183,10 +185,17 @@ export function changeTask<P extends SavedPath>(
 	else doneIds.delete(task.id);
 
 	let changed: P | undefined = path;
-	if (done && !wasDone && taskSummary(step, own, doneIds).percent === 100) {
-		changed = markDone(path, step.position);
+	const left = taskSummary(step, own, doneIds);
+	if (done && !wasDone) {
+		if (left.percent === 100) changed = markDone(path, step.position);
+		else if (step.status === "todo") {
+			changed = markInProgress(path, step.position);
+		}
 	} else if (!done && wasDone && step.status === "done") {
-		changed = markTodo(path, step.position);
+		changed =
+			left.done > 0
+				? markInProgress(path, step.position)
+				: markTodo(path, step.position);
 	}
 	return {
 		ok: true,

@@ -49,6 +49,31 @@ describe("carryProgress (D26)", () => {
 	];
 	const { steps, diff } = carryProgress(oldSteps, newSteps, data);
 
+	it("keeps a step in progress in progress, and lists it as kept (D40)", () => {
+		const carried = carryProgress(
+			[old(26, 4, "in-progress"), old(13, 2, "done")],
+			[step(26, "TypeScript", 0, 4), step(13, "Docker", 0, 4)],
+			data,
+		);
+
+		expect(carried.steps[0]).toEqual({
+			...step(26, "TypeScript", 0, 4),
+			status: "in-progress",
+		});
+		expect(carried.diff.kept.map((item) => item.skillName)).toEqual([
+			"TypeScript",
+			"Docker",
+		]);
+	});
+
+	it("lists a removed step in progress with its status (D40)", () => {
+		const carried = carryProgress([old(26, 4, "in-progress")], [], data);
+
+		expect(carried.diff.removed).toEqual([
+			{ skillId: 26, skillName: "TypeScript", status: "in-progress" },
+		]);
+	});
+
 	it("keeps a done step done when it reached the new target", () => {
 		expect(steps[2]).toEqual({ ...step(233, "Git", 0, 3), status: "done" });
 	});

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { SavedPath } from "../../src/domain/path.js";
 import {
+	isOpen,
 	markDone,
+	markInProgress,
 	markSkipped,
+	markStatus,
 	markTodo,
 	nextStep,
 	summary,
@@ -113,7 +116,47 @@ describe("markTodo (D37)", () => {
 	});
 });
 
+describe("markInProgress and markStatus (D40)", () => {
+	it("start a step, or set any status, and leave the old path as it was", () => {
+		const frozen = deepFreeze(structuredClone(path));
+
+		expect(statuses(markInProgress(frozen, 2))).toEqual([
+			"todo",
+			"in-progress",
+			"todo",
+		]);
+		expect(statuses(markStatus(frozen, 3, "done"))).toEqual([
+			"todo",
+			"todo",
+			"done",
+		]);
+		expect(frozen).toEqual(path);
+	});
+
+	it("give undefined for a position the path does not have", () => {
+		expect(markInProgress(path, 4)).toBeUndefined();
+		expect(markStatus(path, 0, "todo")).toBeUndefined();
+	});
+});
+
+describe("isOpen (D40)", () => {
+	it("is true for a step to do or in progress, and false for done or skipped", () => {
+		expect(
+			(["todo", "in-progress", "done", "skipped"] as const).map(isOpen),
+		).toEqual([true, true, false, false]);
+	});
+});
+
 describe("nextStep", () => {
+	it("gives a step in progress as the next one, and moves past it once done (D40)", () => {
+		const started = apply(path, [markDone, 1], [markInProgress, 2]);
+
+		expect(nameOf(nextStep(started))).toBe("Docker");
+		expect(nameOf(nextStep(apply(started, [markDone, 2])))).toBe("Kubernetes");
+		// A later step in progress does not jump the queue.
+		expect(nameOf(nextStep(apply(path, [markInProgress, 3])))).toBe("DevOps");
+	});
+
 	it("moves forward as steps are done or skipped, and is undefined at the end", () => {
 		expect(nameOf(nextStep(path))).toBe("DevOps");
 		const devopsDone = apply(path, [markDone, 1]);
@@ -241,6 +284,13 @@ describe("summary (D25)", () => {
 			),
 		).toEqual({ ...finished, hoursSkipped: 85, percentSkipped: 100 });
 		expect(summary({ ...path, steps: [] })).toEqual(finished);
+	});
+
+	it("counts a step in progress as left, not done (D40)", () => {
+		expect(summary(apply(path, [markDone, 1], [markInProgress, 2]))).toEqual(
+			summary(apply(path, [markDone, 1])),
+		);
+		expect(summary(apply(path, [markInProgress, 1])).hoursLeft).toBe(85);
 	});
 
 	it("uses the weekly hours saved with the path", () => {

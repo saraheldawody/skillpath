@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "../../src/domain/data.js";
 import type { SavedPath } from "../../src/domain/path.js";
-import { markDone, markSkipped } from "../../src/domain/progress.js";
+import {
+	markDone,
+	markInProgress,
+	markSkipped,
+} from "../../src/domain/progress.js";
 import {
 	changeTask,
 	currentLevel,
@@ -226,15 +230,36 @@ describe("changeTask", () => {
 	const allDocker = new Set(dockerIds);
 	const allButLast = new Set(dockerIds.slice(0, 3));
 
-	it("checks an available task and leaves the step as it was", () => {
+	it("checks an available task, which starts a to-do step (D40)", () => {
 		const result = check(path, "docker-write-dockerfile", new Set());
 
 		expect(result).toEqual({
 			ok: true,
-			path,
+			path: markInProgress(path, 2),
 			position: 2,
 			doneIds: new Set(["docker-write-dockerfile"]),
 		});
+	});
+
+	it("keeps a step in progress when a task is checked, or its last checked task unchecked (D40)", () => {
+		const started = markInProgress(path, 2);
+		if (started === undefined) throw new Error("no step 2");
+		const one = new Set(["docker-write-dockerfile"]);
+
+		const checked = check(started, "docker-run-official-image", one);
+		const unchecked = check(started, "docker-write-dockerfile", one, false);
+
+		expect(checked.ok && checked.path).toEqual(started);
+		expect(unchecked.ok && unchecked.path).toEqual(started);
+	});
+
+	it("starts no skipped step when a task that is not its last is checked (D40)", () => {
+		const skipped = markSkipped(path, 2);
+		if (skipped === undefined) throw new Error("no step 2");
+
+		const result = check(skipped, "docker-write-dockerfile", new Set());
+
+		expect(result.ok && statusAt(result.path, 2)).toBe("skipped");
 	});
 
 	it("refuses to check a locked task, with the level it needs", () => {
@@ -268,7 +293,7 @@ describe("changeTask", () => {
 		expect(result.doneIds).toEqual(allDocker);
 	});
 
-	it("sets a done step back to todo when one of its tasks is unchecked", () => {
+	it("sets a done step back to in progress when one of its tasks is unchecked and others stay (D40)", () => {
 		const finished = markDone(path, 2);
 		if (finished === undefined) throw new Error("no step 2");
 
@@ -280,13 +305,26 @@ describe("changeTask", () => {
 		);
 		if (!result.ok) throw new Error(result.reason);
 
-		expect(statusAt(result.path, 2)).toBe("todo");
 		expect(result.path.steps.map((s) => s.status)).toEqual([
 			"todo",
-			"todo",
+			"in-progress",
 			"todo",
 		]);
 		expect(result.doneIds.has("docker-run-official-image")).toBe(false);
+	});
+
+	it("sets a done step back to todo when its only checked task is unchecked (D40)", () => {
+		const byHand = markDone(path, 2);
+		if (byHand === undefined) throw new Error("no step 2");
+
+		const result = check(
+			byHand,
+			"docker-write-dockerfile",
+			new Set(["docker-write-dockerfile"]),
+			false,
+		);
+
+		expect(result.ok && statusAt(result.path, 2)).toBe("todo");
 	});
 
 	it("allows unchecking a done task even when it would now be locked", () => {

@@ -431,7 +431,7 @@ describe("database schema", () => {
 				check: "path_steps_reason_values",
 			},
 			{
-				label: "a status other than todo, done or skipped",
+				label: "a status other than todo, in-progress, done or skipped",
 				column: "status",
 				value: "started",
 				check: "path_steps_status_values",

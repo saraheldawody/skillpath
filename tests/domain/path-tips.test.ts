@@ -282,6 +282,23 @@ describe("applyPathTips", () => {
 		expect(tipped.totalHours).toBe(69);
 	});
 
+	it("leaves a step in progress in progress, with no tip, even with a change for it (D40)", () => {
+		const carried = steps.map((s) =>
+			s.skillId === 177 || s.skillId === 13
+				? { ...s, status: "in-progress" as const }
+				: s,
+		);
+
+		const tipped = applyPathTips(carried, changes, 10);
+
+		expect(tipped.steps.slice(0, 2)).toMatchObject([
+			{ skillId: 177, hours: 16, status: "in-progress", tip: null },
+			{ skillId: 13, hours: 24, status: "in-progress", tip: null },
+		]);
+		// Not skipped, so DevOps's 16 hours count: 16 + 24 + 20 + 24 + 1.
+		expect(tipped.totalHours).toBe(85);
+	});
+
 	it("keeps the step's other fields, such as its name", () => {
 		const named = [
 			{

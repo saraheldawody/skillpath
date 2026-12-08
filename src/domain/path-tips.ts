@@ -179,14 +179,16 @@ export type TippedStep<S extends PathStep = PathStep> = Omit<S, "status"> & {
 	readonly tip: StepTip | null;
 };
 
-/** A step before tips: a replan can carry it over as done (D26). */
-type StepBeforeTips = PathStep & { readonly status?: "todo" | "done" };
+/** A step before tips: a replan can carry it over as done (D26) or in progress (D40). */
+type StepBeforeTips = PathStep & {
+	readonly status?: "todo" | "in-progress" | "done";
+};
 
 /**
  * Applies the checked changes: a shortened step gets its new hours and keeps
  * the planned ones in its tip; a skipped step gets status "skipped" and
- * leaves the total. A done step stays done, with no tip. The order of the
- * steps does not change.
+ * leaves the total. A done step or one in progress keeps its status, with no
+ * tip. The order of the steps does not change.
  */
 export function applyPathTips<S extends StepBeforeTips>(
 	steps: readonly S[],
@@ -211,7 +213,9 @@ function applyChange<S extends StepBeforeTips>(
 	step: S,
 	change: StepChange | undefined,
 ): TippedStep<S> {
-	if (step.status === "done") return { ...step, status: "done", tip: null };
+	if (step.status === "done" || step.status === "in-progress") {
+		return { ...step, status: step.status, tip: null };
+	}
 	if (change === undefined) return { ...step, status: "todo", tip: null };
 	if (change.action === "skip") {
 		return {

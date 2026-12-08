@@ -57,6 +57,13 @@
       "when": 1796738463074,
       "tag": "0007_task_progress",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796749724896,
+      "tag": "0008_step_in_progress",
+      "breakpoints": true
     }
   ]
 }

@@ -14,8 +14,12 @@ export const pathStepSchema = z.strictObject({
 	reason: gapItemSchema.shape.reason,
 });
 
-/** Where the user is with a step. The database checks path steps against the same list. */
-export const stepStatuses = ["todo", "done", "skipped"] as const;
+/**
+ * Where the user is with a step. "in-progress" is set by hand or by the
+ * step's first checked task (D40). The database checks path steps against
+ * the same list.
+ */
+export const stepStatuses = ["todo", "in-progress", "done", "skipped"] as const;
 
 export const stepStatusSchema = z.enum(stepStatuses);
 

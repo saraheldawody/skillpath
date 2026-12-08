@@ -484,6 +484,16 @@ Keep it short: a few lines per field is enough. Don't put your name or other per
 - **Commits:** `b9c05bf`
 - **Looking back:**
 
-## Anything else
+### D40. Steps get an "in progress" status, set by hand or by the first checked task
 
-Optional: known limitations, shortcuts you took because of the five-day window, or what you'd build next.
+- **When:** day 5
+- **Area:** data / domain / interface
+- **Context:** a step was todo, done or skipped. A step whose tasks are started should show as in progress, and the user should be able to set that by hand too, from a status dropdown that replaces the Done button.
+- **Options considered:** (a) work it out on the page from the task summary, storing nothing; (b) a fourth stored status, `in-progress`; (c) work it out in the API without storing it.
+- **Choice:** (b), as the status must also be settable with no task checked. Checking a task of a to-do step starts it; checking its last task still marks it done (D37). Unchecking a task of a done step sets it back to in progress, or to todo when no task stays checked; a step in progress stays in progress when tasks are unchecked, as it may have been started by hand. In progress counts as open, like todo: it can be the next step, its hours count as left, a replan keeps it, and it gets no AI tip. Migration 0008 rebuilds `path_steps` for the new status check; nothing points at that table, so the rebuild deletes nothing. A `PUT` status route sets todo, in progress or done; Skip keeps its route and button, as it asks before skipping a goal skill (D28). On the page, each step's status is a dropdown (To do, In progress, Done, and Skipped on a skipped step only), in the table and the Next step card, and the Done buttons go.
+- **Why:** a status set by hand has to be stored, and stored once it is the same for the API, the coach and the page. Trade-off: every rule that reads a status had to learn the new one, and a status set by hand can disagree with the tasks, such as To do with tasks checked.
+- **Agent's role:** the agent listed (a), (b) and (c) and recommended (a); I chose (b) and asked for the dropdown in place of the Done button. The agent then listed seven smaller points (skipped steps in the dropdown, unchecking, changes by hand, how in progress counts, the route, the Next step card, the labels), and I took its recommendations. It checked that drizzle-kit's migration rebuilds only `path_steps`, and added a test that upgrades a database with steps, tips and tasks from 0007. Breaking the new domain rules on purpose (13 changes) made a test fail each time. TODO(Sarah): add how you steered the agent here, if you did.
+- **Commits:**
+- **Looking back:**
+
+## Anything else

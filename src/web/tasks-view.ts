@@ -35,6 +35,7 @@ export function tasksCell(step: NamedStep): SafeHtml {
 
 const statusLines: Readonly<Record<StepTasks["status"], string>> = {
 	todo: "",
+	"in-progress": " This step is in progress.",
 	done: " This step is done.",
 	skipped: " This step is skipped.",
 };

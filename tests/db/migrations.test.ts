@@ -103,4 +103,55 @@ describe("migrations", () => {
 		sqlite.exec("DELETE FROM profiles");
 		expect(count(sqlite, "path_steps")).toBe(0);
 	});
+
+	// 0008 rebuilds path_steps to allow "in-progress" (D40). Nothing points at
+	// path_steps, so dropping the old table deletes nothing, unlike paths.
+	it("keep every step, tip and task, and allow in-progress, when upgraded from 0007 (D40)", () => {
+		const sqlite = new Database(":memory:");
+		sqlite.pragma("foreign_keys = ON");
+		const db = drizzle(sqlite);
+		migrate(db, { migrationsFolder: migrationsUpTo("0007_task_progress") });
+		sqlite.exec(`
+			INSERT INTO profiles (id, name, years_experience, weekly_hours, goal)
+				VALUES ('p1', 'Sam', 1, 10, '{"kind":"stack","skillIds":[13]}');
+			INSERT INTO paths (id, profile_id, goal, weekly_hours, total_hours, ai_source)
+				VALUES ('a1', 'p1', '{"kind":"stack","skillIds":[13]}', 10, 28, 'ai');
+			INSERT INTO path_steps (path_id, position, skill_id, from_level, to_level, hours, reason, status, tip, tip_reason, planned_hours)
+				VALUES ('a1', 1, 233, 0, 2, 10, 'prerequisite', 'skipped', 'skip', 'You use it daily', NULL),
+					('a1', 2, 177, 0, 2, 12, 'prerequisite', 'done', NULL, NULL, NULL),
+					('a1', 3, 13, 0, 3, 16, 'goal', 'todo', 'shorten', 'You know Linux', 24);
+			INSERT INTO task_progress (profile_id, task_id) VALUES ('p1', 'docker-write-dockerfile');
+		`);
+		const steps = () =>
+			sqlite.prepare("SELECT * FROM path_steps ORDER BY position").all();
+		const before = steps();
+		const setStatus = (status: string) => () =>
+			sqlite
+				.prepare("UPDATE path_steps SET status = ? WHERE position = 3")
+				.run(status);
+		expect(setStatus("in-progress")).toThrow(
+			"CHECK constraint failed: path_steps_status_values",
+		);
+
+		migrate(db, { migrationsFolder });
+
+		expect(steps()).toEqual(before);
+		expect(count(sqlite, "task_progress")).toBe(1);
+		setStatus("in-progress")();
+		expect(
+			sqlite.prepare("SELECT status FROM path_steps WHERE position = 3").get(),
+		).toEqual({ status: "in-progress" });
+		expect(setStatus("started")).toThrow(
+			"CHECK constraint failed: path_steps_status_values",
+		);
+		// The other checks and the unique position still hold on the new table.
+		expect(() =>
+			sqlite.exec("UPDATE path_steps SET hours = 0 WHERE position = 2"),
+		).toThrow("CHECK constraint failed: path_steps_hours_positive");
+		expect(() =>
+			sqlite.exec("UPDATE path_steps SET position = 1 WHERE position = 2"),
+		).toThrow("UNIQUE constraint failed");
+		sqlite.exec("DELETE FROM paths");
+		expect(count(sqlite, "path_steps")).toBe(0);
+	});
 });

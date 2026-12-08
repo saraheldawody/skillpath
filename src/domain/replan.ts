@@ -26,13 +26,16 @@ type OldStep = Pick<PathStep, "skillId" | "toLevel"> & {
 };
 
 /** A new step with the status it starts with. */
-export type CarriedStep<S> = S & { readonly status: "todo" | "done" };
+export type CarriedStep<S> = S & {
+	readonly status: "todo" | "in-progress" | "done";
+};
 
 /**
  * Carries the work done on the old path over to the new steps (D26):
  * - a step done before stays done, if it reached the new target level;
  * - if the new target is higher, the step starts where the done work ended,
  *   with only the hours left, and is still to do;
+ * - a step in progress stays in progress (D40);
  * - anything else starts as todo, skipped steps included: the new path's
  *   AI tips decide those again.
  * The new steps keep their order. The diff says what was added, removed,
@@ -58,6 +61,9 @@ export function carryProgress<S extends PathStep & { skillName: string }>(
 			return { ...step, status: "done" };
 		}
 		diff.kept.push(item);
+		if (before.status === "in-progress") {
+			return { ...step, status: "in-progress" };
+		}
 		if (before.status === "done" && before.toLevel > step.fromLevel) {
 			const fromLevel = before.toLevel;
 			const hours = stepHours(

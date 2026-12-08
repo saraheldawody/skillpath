@@ -71,6 +71,7 @@ function stepButtons(step: NamedStep): SafeHtml {
 
 const statusNames: Readonly<Record<NamedStep["status"], string>> = {
 	todo: "to do",
+	"in-progress": "in progress",
 	done: "done",
 	skipped: "skipped",
 };
