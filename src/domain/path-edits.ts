@@ -4,8 +4,9 @@ import {
 	type OrderData,
 	type PathStep,
 	type SavedPath,
+	type SettableStatus,
 } from "./path.js";
-import { markDone, markSkipped } from "./progress.js";
+import { markDone, markSkipped, markStatus } from "./progress.js";
 import { listNames } from "./text.js";
 
 // Changes the user makes to a saved path, with the screen's buttons or
@@ -133,6 +134,21 @@ export function skipStep<P extends SavedPath>(
 	return skipped === undefined
 		? noStep(path, position)
 		: { ok: true, path: skipped };
+}
+
+/**
+ * Sets the step at `position` to todo, in progress or done, from any status,
+ * whatever its tasks say: the status dropdown (D40).
+ */
+export function setStepStatus<P extends SavedPath>(
+	path: P,
+	position: number,
+	status: SettableStatus,
+): EditResult<P> {
+	const changed = markStatus(path, position, status);
+	return changed === undefined
+		? noStep(path, position)
+		: { ok: true, path: changed };
 }
 
 /** Marks the step at `position` done. Any step can be done, in any order (D25). */

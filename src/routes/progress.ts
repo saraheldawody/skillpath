@@ -10,12 +10,13 @@ import { getPath, saveStepOrder, saveStepStatuses } from "../db/paths.js";
 import { getDoneTaskIdsForPath } from "../db/tasks.js";
 import type { Dataset } from "../domain/data.js";
 import { buildGraph } from "../domain/graph.js";
-import type { SavedPath } from "../domain/path.js";
+import { type SavedPath, settableStatuses } from "../domain/path.js";
 import {
 	completeStep,
 	type EditResult,
 	moveStep,
 	type Refusal,
+	setStepStatus,
 	skipStep,
 } from "../domain/path-edits.js";
 import { nextStep, summary } from "../domain/progress.js";
@@ -39,6 +40,9 @@ const skipBody = z
 	.strictObject({ confirm: z.boolean() })
 	.nullish()
 	.transform((body) => ({ confirm: body?.confirm ?? false }));
+
+/** The status picked in the dropdown (D40); a skip has its own route (D28). */
+const statusBody = z.strictObject({ status: z.enum(settableStatuses) });
 
 /** The position to move the step to, from 1. */
 const moveBody = z.strictObject({ to: z.number().int().positive() });
@@ -116,6 +120,27 @@ export const progressRoutes: FastifyPluginAsyncZod<
 			const answer = change(
 				id,
 				(path) => completeStep(path, stepId),
+				saveStepStatuses,
+			);
+			return reply.code(answer.status).send(answer.body);
+		},
+	);
+
+	/** Sets a step to todo, in progress or done, from the status dropdown (D40). */
+	app.put(
+		"/paths/:id/steps/:stepId/status",
+		{
+			schema: {
+				params: stepParams,
+				body: statusBody,
+				response: changeResponses,
+			},
+		},
+		async (request, reply) => {
+			const { id, stepId } = request.params;
+			const answer = change(
+				id,
+				(path) => setStepStatus(path, stepId, request.body.status),
 				saveStepStatuses,
 			);
 			return reply.code(answer.status).send(answer.body);

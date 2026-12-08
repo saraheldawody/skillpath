@@ -23,6 +23,18 @@ export const stepStatuses = ["todo", "in-progress", "done", "skipped"] as const;
 
 export const stepStatusSchema = z.enum(stepStatuses);
 
+/**
+ * The statuses the user picks by hand in the status dropdown (D40). Skipping
+ * has its own rules, as a goal step needs the user to confirm (D28).
+ */
+export const settableStatuses = [
+	"todo",
+	"in-progress",
+	"done",
+] as const satisfies readonly StepStatus[];
+
+export type SettableStatus = (typeof settableStatuses)[number];
+
 /** What an AI tip can do to a step (D21). The database checks tips against the same list. */
 export const tipActions = ["shorten", "skip"] as const;
 

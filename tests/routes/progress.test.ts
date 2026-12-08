@@ -72,13 +72,20 @@ async function startWithPath() {
 			url: `/paths/${id}/steps/${stepId}/move`,
 			body,
 		});
+	const setStatus = (stepId: number | string, body: unknown, id = pathId) =>
+		app.inject({
+			method: "PUT",
+			url: `/paths/${id}/steps/${stepId}/status`,
+			body: JSON.stringify(body),
+			headers: { "content-type": "application/json" },
+		});
 	const next = (id = pathId) =>
 		app.inject({ method: "GET", url: `/paths/${id}/next` });
 	const saved = async () =>
 		(await app.inject({ method: "GET", url: `/profiles/${profileId}/path` }))
 			.json<{ steps: Step[] }>()
 			.steps.map((s) => [s.position, s.skillName, s.status]);
-	return { app, profileId, pathId, mark, skip, move, next, saved };
+	return { app, profileId, pathId, mark, skip, move, setStatus, next, saved };
 }
 
 const nextName = (body: Progress) => body.next?.skillName ?? null;
@@ -279,6 +286,71 @@ describe("POST /paths/:id/steps/:stepId/move (D28)", () => {
 		expect(noPath.json().message).toBe(`path ${missingId} does not exist`);
 		expect(noStep.statusCode).toBe(404);
 		expect(noStep.json().message).toBe(`path ${pathId} has no step 4`);
+	});
+});
+
+describe("PUT /paths/:id/steps/:stepId/status (D40)", () => {
+	it("sets a step in progress, saves it, and answers with the path, the next step and the summary", async () => {
+		const { setStatus, saved } = await startWithPath();
+
+		const res = await setStatus(2, { status: "in-progress" });
+
+		expect(res.statusCode).toBe(200);
+		expect(res.json().steps[1]).toMatchObject({
+			position: 2,
+			skillName: "Docker",
+			status: "in-progress",
+		});
+		expect(res.json().next).toMatchObject({ position: 1, skillName: "DevOps" });
+		expect(res.json().summary).toMatchObject({ percentDone: 0, hoursLeft: 85 });
+		expect(await saved()).toEqual([
+			[1, "DevOps", "todo"],
+			[2, "Docker", "in-progress"],
+			[3, "Kubernetes", "todo"],
+		]);
+	});
+
+	it("sets done, and back to todo, from any status, a skipped step included", async () => {
+		const { mark, setStatus, saved } = await startWithPath();
+		await mark("skip", 1);
+
+		expect((await setStatus(3, { status: "done" })).statusCode).toBe(200);
+		const reopened = await setStatus(1, { status: "todo" });
+
+		expect(reopened.json().next).toMatchObject({ skillName: "DevOps" });
+		expect(await saved()).toEqual([
+			[1, "DevOps", "todo"],
+			[2, "Docker", "todo"],
+			[3, "Kubernetes", "done"],
+		]);
+	});
+
+	it("refuses skipped and unknown statuses with 400, as a skip has its own route", async () => {
+		const { setStatus, saved } = await startWithPath();
+
+		for (const body of [{ status: "skipped" }, { status: "started" }, {}]) {
+			expect((await setStatus(1, body)).statusCode).toBe(400);
+		}
+		expect((await saved()).map(([, , status]) => status)).toEqual([
+			"todo",
+			"todo",
+			"todo",
+		]);
+	});
+
+	it("returns 404 for a step or a path that does not exist", async () => {
+		const { setStatus } = await startWithPath();
+		const missing = "0b6a3f1e-8c1d-4a52-9f3e-2b7c9d4e5f60";
+
+		expect((await setStatus(4, { status: "done" })).json()).toMatchObject({
+			statusCode: 404,
+		});
+		expect(
+			(await setStatus(1, { status: "done" }, missing)).json(),
+		).toMatchObject({
+			statusCode: 404,
+			message: `path ${missing} does not exist`,
+		});
 	});
 });
 

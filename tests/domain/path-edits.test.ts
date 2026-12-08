@@ -3,8 +3,10 @@ import type { SavedPath } from "../../src/domain/path.js";
 import {
 	completeStep,
 	moveStep,
+	setStepStatus,
 	skipStep,
 } from "../../src/domain/path-edits.js";
+import { markSkipped } from "../../src/domain/progress.js";
 import {
 	deepFreeze,
 	graph,
@@ -183,6 +185,31 @@ describe("skipStep (D28)", () => {
 
 	it("refuses a step that does not exist", () => {
 		expect(skipStep(path, 6, options(true))).toEqual({
+			ok: false,
+			kind: "no-step",
+			reason: `path ${path.id} has no step 6`,
+		});
+	});
+});
+
+describe("setStepStatus (D40)", () => {
+	it("sets any step to todo, in progress or done, from any status, and leaves the old path as it was", () => {
+		const skipped = markSkipped(path, 5);
+		if (skipped === undefined) throw new Error("no step 5");
+		const frozen = deepFreeze(structuredClone(skipped));
+
+		const started = setStepStatus(frozen, 5, "in-progress");
+		const reopened = setStepStatus(frozen, 5, "todo");
+		const done = setStepStatus(frozen, 1, "done");
+
+		expect(started.ok && started.path.steps[4]?.status).toBe("in-progress");
+		expect(reopened.ok && reopened.path.steps[4]?.status).toBe("todo");
+		expect(done.ok && done.path.steps[0]?.status).toBe("done");
+		expect(frozen).toEqual(skipped);
+	});
+
+	it("refuses a step that does not exist", () => {
+		expect(setStepStatus(path, 6, "done")).toEqual({
 			ok: false,
 			kind: "no-step",
 			reason: `path ${path.id} has no step 6`,
