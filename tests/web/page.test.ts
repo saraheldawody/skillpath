@@ -132,6 +132,47 @@ describe("the page (D32)", () => {
 		);
 	});
 
+	it("styles every class the profile form uses (D34)", async () => {
+		const html = await page();
+		const style = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
+		const catalog = {
+			skills: [{ id: 13, name: "Docker" }],
+			roles: [{ id: "devops-engineer", name: "DevOps Engineer" }],
+		};
+		const saved = {
+			id: "0b6a3f1e-8c1d-4a52-9f3e-2b7c9d4e5f60",
+			name: "Sam",
+			yearsOfExperience: 1,
+			weeklyHours: 10,
+			skills: [{ skillId: 13, level: 2 }],
+			goal: { kind: "role" as const, roleId: "devops-engineer" },
+			gapChoices: [],
+		};
+		const views =
+			profileFormView(catalog, undefined).text +
+			profileFormView(catalog, saved).text;
+		const classes = new Set(
+			[...views.matchAll(/class="([^"]+)"/g)].flatMap((m) =>
+				(m[1] ?? "").split(" "),
+			),
+		);
+
+		expect([...classes].sort()).toEqual([
+			"about-done",
+			"about-row",
+			"card",
+			"checklist",
+			"choices",
+			"quiet",
+			"skill-head",
+			"skill-row",
+		]);
+		// A rule for the class itself, not only for what is inside it.
+		for (const name of classes) {
+			expect(style).toMatch(new RegExp(`\\.${name}\\s*[,{]`));
+		}
+	});
+
 	it("keeps the AI badge above the tabs, so every tab shows it", async () => {
 		const html = await page();
 

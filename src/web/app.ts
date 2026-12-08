@@ -28,7 +28,9 @@ import {
 import {
 	badgeText,
 	profileFormView,
+	skillMatches,
 	skillRowView,
+	stackNote,
 	suggestionsView,
 } from "./profile-view.js";
 import {
@@ -210,6 +212,33 @@ async function findSkills(state: State): Promise<void> {
 	if (!result.ok) return say("profile", result.message);
 	noteAi(state, result.value.meta);
 	show(find("#goal-suggestions", HTMLElement), suggestionsView(result.value));
+}
+
+/** Hides the stack's skills that do not match the filter; a hidden skill stays picked (D34). */
+function filterStack(filter: string): void {
+	let shown = 0;
+	for (const label of document.querySelectorAll<HTMLLabelElement>(
+		"#stack-list label",
+	)) {
+		const on = skillMatches(label.textContent ?? "", filter);
+		label.hidden = !on;
+		if (on) shown += 1;
+	}
+	find("#stack-none", HTMLElement).hidden = shown > 0;
+}
+
+/** The line under the stack filter, after a skill is ticked or unticked. */
+function noteStack(state: State): void {
+	const picked = new Set(
+		Array.from(
+			document.querySelectorAll<HTMLInputElement>("input[name=stack]:checked"),
+			(box) => Number(box.value),
+		),
+	);
+	show(
+		find("#stack-note", HTMLElement),
+		html`<small>${stackNote(state.catalog, picked)}</small>`,
+	);
 }
 
 function useRole(roleId: string): void {
@@ -472,9 +501,11 @@ function listen(state: State): void {
 		"add-skill-row": () => {
 			const rows = find("#skill-rows", HTMLElement);
 			rows.insertAdjacentHTML("beforeend", skillRowView().text);
-			rows.querySelector<HTMLInputElement>("div:last-child input")?.focus();
+			rows
+				.querySelector<HTMLInputElement>(".skill-row:last-child input")
+				?.focus();
 		},
-		"remove-skill-row": (el) => el.closest("[role=group]")?.remove(),
+		"remove-skill-row": (el) => el.closest(".skill-row")?.remove(),
 		"find-skills": () => findSkills(state),
 		"use-role": (el) => useRole(el.dataset.roleId ?? ""),
 		"new-profile": () => newProfile(state),
@@ -499,6 +530,16 @@ function listen(state: State): void {
 		const el = event.target;
 		if (el instanceof HTMLInputElement && el.name === "goal-kind") {
 			showGoalKind(el.value);
+		}
+		if (el instanceof HTMLInputElement && el.name === "stack") {
+			noteStack(state);
+		}
+	});
+
+	document.addEventListener("input", (event) => {
+		const el = event.target;
+		if (el instanceof HTMLInputElement && el.dataset.filter === "stack") {
+			filterStack(el.value);
 		}
 	});
 
@@ -548,7 +589,8 @@ function listen(state: State): void {
 		openTab(state, tabFromHash(location.hash, state.profile !== undefined));
 	});
 
-	// Ctrl+Enter (or Cmd+Enter) sends the message to the coach.
+	// Ctrl+Enter (or Cmd+Enter) sends the message to the coach. Enter in the
+	// stack filter must not send the profile form.
 	document.addEventListener("keydown", (event) => {
 		const el = event.target;
 		const send = event.key === "Enter" && (event.ctrlKey || event.metaKey);
@@ -556,6 +598,9 @@ function listen(state: State): void {
 			event.preventDefault();
 			el.form?.requestSubmit();
 		}
+		const filter =
+			el instanceof HTMLInputElement && el.dataset.filter === "stack";
+		if (event.key === "Enter" && filter) event.preventDefault();
 	});
 }
 
