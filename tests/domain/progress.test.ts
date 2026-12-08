@@ -3,6 +3,7 @@ import type { SavedPath } from "../../src/domain/path.js";
 import {
 	markDone,
 	markSkipped,
+	markTodo,
 	nextStep,
 	summary,
 } from "../../src/domain/progress.js";
@@ -94,6 +95,21 @@ describe("markDone and markSkipped (D25)", () => {
 			"todo",
 			"todo",
 		]);
+	});
+});
+
+describe("markTodo (D37)", () => {
+	it("sets a done or skipped step back to todo, and leaves the old path as it was", () => {
+		const marked = apply(path, [markDone, 1], [markSkipped, 2]);
+		const frozen = deepFreeze(structuredClone(marked));
+
+		expect(statuses(markTodo(frozen, 1))).toEqual(["todo", "skipped", "todo"]);
+		expect(statuses(markTodo(frozen, 2))).toEqual(["done", "todo", "todo"]);
+		expect(frozen).toEqual(marked);
+	});
+
+	it("gives undefined for a position the path does not have", () => {
+		expect(markTodo(path, 4)).toBeUndefined();
 	});
 });
 

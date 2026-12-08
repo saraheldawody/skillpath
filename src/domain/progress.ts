@@ -13,7 +13,7 @@ type Step = SavedPath["steps"][number];
 function withStatus<P extends SavedPath>(
 	path: P,
 	position: number,
-	status: Exclude<StepStatus, "todo">,
+	status: StepStatus,
 ): P | undefined {
 	if (!path.steps.some((step) => step.position === position)) return undefined;
 	return {
@@ -30,6 +30,17 @@ export function markDone<P extends SavedPath>(
 	position: number,
 ): P | undefined {
 	return withStatus(path, position, "done");
+}
+
+/**
+ * The path with the step at `position` back to todo; undefined if there is no
+ * such step. Unchecking a task of a done step reopens it (D37).
+ */
+export function markTodo<P extends SavedPath>(
+	path: P,
+	position: number,
+): P | undefined {
+	return withStatus(path, position, "todo");
 }
 
 /** The path with the step at `position` skipped; undefined if there is no such step. */
