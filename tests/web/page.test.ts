@@ -216,6 +216,17 @@ describe("the page (D32)", () => {
 		);
 	});
 
+	it("keeps a step's status dropdown and Skip on one line in the path table (D41)", async () => {
+		const html = await page();
+		const style = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
+
+		expect(style).toContain("td .controls { flex-wrap: nowrap; }");
+		// After the rule that lets the Next step card's controls wrap.
+		expect(style.indexOf("td .controls {")).toBeGreaterThan(
+			style.indexOf(".controls { display: flex; flex-wrap: wrap;"),
+		);
+	});
+
 	it("names only icons we have in its data-icon buttons, each with words for its tooltip and screen readers (D41)", async () => {
 		const html = await page();
 		const marked = html.match(/<button [^>]*data-icon="[^"]*"[^>]*>/g) ?? [];

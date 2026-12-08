@@ -48,6 +48,8 @@
 		/* A row of controls (D41): dropdown and icon buttons side by side, centred on one line. */
 		.controls { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 		.controls > * { margin: 0; }
+		/* In a table row they never wrap, so the table keeps the Status column wide enough for both. */
+		td .controls { flex-wrap: nowrap; }
 		/* The coach's Send, Clear chat and hint on one line (D41). */
 		.send-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-bottom: var(--pico-spacing); }
 		.send-row button { width: auto; margin: 0; }
