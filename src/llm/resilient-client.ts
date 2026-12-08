@@ -7,7 +7,7 @@ import type {
 } from "./client.js";
 
 // The safety layer around any LlmClient (D17): retries, one repair, a
-// circuit breaker and one log line per call.
+// circuit breaker, a cap on calls an hour (D43) and one log line per call.
 
 /** Waits before the first and the second retry. */
 export const retryDelaysMs = [500, 1500] as const;
@@ -17,6 +17,8 @@ export const retryJitter = 0.2;
 export const failureThreshold = 3;
 /** How long an open circuit answers circuit-open without calling the AI. */
 export const circuitOpenMs = 60_000;
+/** The window the cap on AI calls counts in (D43). */
+export const budgetWindowMs = 60 * 60 * 1000;
 
 /** The logger calls this client makes. Fastify's logger and pino fit. */
 export type LlmLog = {
@@ -90,6 +92,35 @@ function createCircuit(log: LlmLog) {
 	};
 }
 
+/**
+ * The AI calls of the last hour (D43): a call is made only while the hour's
+ * calls stay within the cap. A call counts when it is made, failed or not.
+ */
+function createBudget(maxCalls: number) {
+	/** When each call of the last hour was made, oldest first. */
+	const made: number[] = [];
+
+	const forgetOld = (now: number) => {
+		for (;;) {
+			const oldest = made[0];
+			if (oldest === undefined || oldest > now - budgetWindowMs) return;
+			made.shift();
+		}
+	};
+
+	return {
+		/** Whether `cost` more calls stay within the cap. */
+		allows(cost: number): boolean {
+			forgetOld(Date.now());
+			return made.length + cost <= maxCalls;
+		},
+		spend(cost: number) {
+			const now = Date.now();
+			for (let i = 0; i < cost; i++) made.push(now);
+		},
+	};
+}
+
 const sleep = (ms: number) =>
 	new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -106,6 +137,7 @@ const withRepairNote = <T>(
 });
 
 const circuitOpen = { ok: false, error: { kind: "circuit-open" } } as const;
+const overBudget = { ok: false, error: { kind: "over-budget" } } as const;
 
 /**
  * Wraps a client (D17). Outages (timeout, rate-limit, provider-down) are
@@ -115,13 +147,21 @@ const circuitOpen = { ok: false, error: { kind: "circuit-open" } } as const;
  * Each call logs its feature, time, attempts and result, never the prompt.
  * An agent run is never retried or repaired, because its tools may already
  * have changed the path (D30); it does count for the circuit.
- * Use one instance for the whole app, so every feature shares the circuit.
+ * Past maxCallsPerHour calls in the last hour, a call answers over-budget
+ * without calling the AI, so the feature uses its fallback (D43). Every
+ * attempt counts, and an agent run counts as its step limit.
+ * Use one instance for the whole app, so every feature shares the circuit
+ * and the cap.
  */
 export function createResilientClient(
 	inner: LlmClient,
-	{ log }: { readonly log: LlmLog },
+	{
+		log,
+		maxCallsPerHour,
+	}: { readonly log: LlmLog; readonly maxCallsPerHour: number },
 ): LlmClient {
 	const circuit = createCircuit(log);
+	const budget = createBudget(maxCallsPerHour);
 
 	async function run<T>(
 		req: LlmRequest<T>,
@@ -131,9 +171,12 @@ export function createResilientClient(
 		let retries = 0;
 		let repaired = false;
 		for (;;) {
+			// The cap first: a trial call the circuit admits must then be made.
+			if (!budget.allows(1)) return { result: overBudget, attempts };
 			const admission = circuit.admit();
 			if (admission === undefined) return { result: circuitOpen, attempts };
 
+			budget.spend(1);
 			attempts++;
 			const result = await inner.generate(request);
 			circuit.record(admission, result.ok ? undefined : result.error);
@@ -182,11 +225,16 @@ export function createResilientClient(
 
 		async runAgent(req: AgentRequest): Promise<LlmResult<string>> {
 			const started = Date.now();
+			if (!budget.allows(req.maxSteps)) {
+				logCall(req.feature, started, 0, overBudget);
+				return overBudget;
+			}
 			const admission = circuit.admit();
 			if (admission === undefined) {
 				logCall(req.feature, started, 0, circuitOpen);
 				return circuitOpen;
 			}
+			budget.spend(req.maxSteps);
 			const result = await inner.runAgent(req);
 			circuit.record(admission, result.ok ? undefined : result.error);
 			logCall(req.feature, started, 1, result);

@@ -37,6 +37,7 @@ describe("outcomeText (D39)", () => {
 		["rate-limit", "rate limit"],
 		["provider-down", "provider down"],
 		["circuit-open", "paused after failures"],
+		["over-budget", "hourly cap reached"],
 		["rejected", "request refused"],
 	])("puts %s in words", (reason, words) => {
 		expect(outcomeText(call({ outcome: "fallback", reason }))).toBe(

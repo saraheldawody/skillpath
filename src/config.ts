@@ -17,6 +17,9 @@ export const llmFaults = [
 export const defaultModel = "claude-opus-5-5";
 export const defaultTimeoutMs = 15_000;
 const maxTimeoutMs = 600_000;
+/** The most AI calls in an hour, for the whole app (D43). A coach answer counts as its 5 steps. */
+export const defaultMaxCallsPerHour = 100;
+const maxCallsPerHourLimit = 100_000;
 
 export type LlmFault = (typeof llmFaults)[number];
 
@@ -27,6 +30,8 @@ export type LlmConfig = {
 	readonly provider: (typeof llmProviders)[number];
 	readonly model: string;
 	readonly timeoutMs: number;
+	/** Past this many AI calls in the last hour, calls fail as over-budget (D43). */
+	readonly maxCallsPerHour: number;
 	readonly fault: LlmFault | undefined;
 	/** No key means AI off: every AI feature uses its non-LLM fallback. */
 	readonly apiKey: Secret | undefined;
@@ -66,6 +71,17 @@ const blankIsUnset = (value: unknown): unknown =>
 const oneOf = (values: readonly string[]) =>
 	`must be one of: ${values.join(", ")}`;
 const timeoutRule = `must be a whole number of milliseconds from 1 to ${maxTimeoutMs}`;
+const callsRule = `must be a whole number from 1 to ${maxCallsPerHourLimit}`;
+
+/** A whole number from 1 to max, written in an env variable. */
+const wholeNumber = (max: number, rule: string, fallback: number) =>
+	z
+		.string()
+		.trim()
+		.regex(/^\d+$/, { error: rule })
+		.transform(Number)
+		.pipe(z.number().int().min(1, { error: rule }).max(max, { error: rule }))
+		.default(fallback);
 
 const envSchema = z.object({
 	LLM_PROVIDER: z.preprocess(
@@ -79,19 +95,11 @@ const envSchema = z.object({
 	ANTHROPIC_API_KEY: z.preprocess(blankIsUnset, z.string().trim().optional()),
 	LLM_TIMEOUT_MS: z.preprocess(
 		blankIsUnset,
-		z
-			.string()
-			.trim()
-			.regex(/^\d+$/, { error: timeoutRule })
-			.transform(Number)
-			.pipe(
-				z
-					.number()
-					.int()
-					.min(1, { error: timeoutRule })
-					.max(maxTimeoutMs, { error: timeoutRule }),
-			)
-			.default(defaultTimeoutMs),
+		wholeNumber(maxTimeoutMs, timeoutRule, defaultTimeoutMs),
+	),
+	LLM_MAX_CALLS_PER_HOUR: z.preprocess(
+		blankIsUnset,
+		wholeNumber(maxCallsPerHourLimit, callsRule, defaultMaxCallsPerHour),
 	),
 	LLM_FAULT: z.preprocess(
 		blankIsUnset,
@@ -117,6 +125,7 @@ export function loadConfig(
 			provider: settings.LLM_PROVIDER,
 			model: settings.LLM_MODEL,
 			timeoutMs: settings.LLM_TIMEOUT_MS,
+			maxCallsPerHour: settings.LLM_MAX_CALLS_PER_HOUR,
 			fault: settings.LLM_FAULT,
 			apiKey:
 				settings.ANTHROPIC_API_KEY === undefined
@@ -151,6 +160,7 @@ export function logLlmConfig(
 		provider: llm.provider,
 		model: llm.model,
 		timeoutMs: llm.timeoutMs,
+		maxCallsPerHour: llm.maxCallsPerHour,
 	};
 	if (llm.fault === undefined) {
 		log.info(settings, "AI on");

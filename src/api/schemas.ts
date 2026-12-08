@@ -185,6 +185,14 @@ export const lockedTaskSchema = z.strictObject({
 	kind: z.literal("locked"),
 });
 
+/** A message sent while the coach still answers the profile's last one (D43). */
+export const coachBusySchema = z.strictObject({
+	statusCode: z.literal(409),
+	error: z.literal("Conflict"),
+	message: z.string(),
+	kind: z.literal("busy"),
+});
+
 /** Earlier turns of the saved chat the model sees with a new message (D30, D36). */
 export const maxChatHistory = 6;
 /** The longest chat message or reply, in characters; a project goal's limit too. */

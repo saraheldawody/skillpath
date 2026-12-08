@@ -96,6 +96,7 @@ function describeError(error: LlmError): string {
 		case "rate-limit":
 		case "provider-down":
 		case "circuit-open":
+		case "over-budget":
 		case "disabled":
 			return error.kind;
 		case "invalid-output":

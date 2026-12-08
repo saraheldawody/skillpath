@@ -12,6 +12,7 @@ const reasonNames: Readonly<Record<string, string>> = {
 	"provider-down": "provider down",
 	"invalid-output": "answer did not match the schema",
 	"circuit-open": "paused after failures",
+	"over-budget": "hourly cap reached",
 	rejected: "request refused",
 };
 

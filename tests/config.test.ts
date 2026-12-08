@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
 	aiStatus,
 	ConfigError,
+	defaultMaxCallsPerHour,
 	defaultModel,
 	defaultTimeoutMs,
 	type LlmConfig,
@@ -15,6 +16,7 @@ import {
 } from "../src/config.js";
 
 const timeoutRule = "must be a whole number of milliseconds from 1 to 600000";
+const callsRule = "must be a whole number from 1 to 100000";
 
 // Not a real key: the tests only check that this text never shows up.
 const fakeKey = "sk-test-not-a-real-key-123";
@@ -36,11 +38,13 @@ describe("loadConfig", () => {
 			provider: "anthropic",
 			model: defaultModel,
 			timeoutMs: defaultTimeoutMs,
+			maxCallsPerHour: defaultMaxCallsPerHour,
 			fault: undefined,
 			apiKey: undefined,
 		});
 		expect(defaultModel).toBe("claude-opus-5-5");
 		expect(defaultTimeoutMs).toBe(15_000);
+		expect(defaultMaxCallsPerHour).toBe(100);
 	});
 
 	it("treats blank values as unset, as in .env.example", () => {
@@ -49,6 +53,7 @@ describe("loadConfig", () => {
 			LLM_MODEL: "  ",
 			ANTHROPIC_API_KEY: " ",
 			LLM_TIMEOUT_MS: "",
+			LLM_MAX_CALLS_PER_HOUR: " ",
 			LLM_FAULT: "",
 		};
 
@@ -61,6 +66,7 @@ describe("loadConfig", () => {
 			LLM_MODEL: " claude-sonnet-5-5 ",
 			ANTHROPIC_API_KEY: ` ${fakeKey}\n`,
 			LLM_TIMEOUT_MS: " 2500 ",
+			LLM_MAX_CALLS_PER_HOUR: " 40 ",
 			LLM_FAULT: "rate-limit",
 		});
 
@@ -68,6 +74,7 @@ describe("loadConfig", () => {
 			provider: "anthropic",
 			model: "claude-sonnet-5-5",
 			timeoutMs: 2500,
+			maxCallsPerHour: 40,
 			fault: "rate-limit",
 		});
 		expect(llm.apiKey?.reveal()).toBe(fakeKey);
@@ -82,6 +89,14 @@ describe("loadConfig", () => {
 		expect(loadConfig({ LLM_TIMEOUT_MS: "600000" }).llm.timeoutMs).toBe(
 			600_000,
 		);
+	});
+
+	it("accepts the hourly cap's limits, 1 and 100000 calls (D43)", () => {
+		const cap = (value: string) =>
+			loadConfig({ LLM_MAX_CALLS_PER_HOUR: value }).llm.maxCallsPerHour;
+
+		expect(cap("1")).toBe(1);
+		expect(cap("100000")).toBe(100_000);
 	});
 
 	it("loads the starter .env.example as it is, with AI off", () => {
@@ -113,6 +128,11 @@ describe("loadConfig with a bad value (D12: refuse to start)", () => {
 		["LLM_TIMEOUT_MS", "1.5", timeoutRule],
 		["LLM_TIMEOUT_MS", "1e3", timeoutRule],
 		["LLM_TIMEOUT_MS", "600001", timeoutRule],
+		["LLM_MAX_CALLS_PER_HOUR", "lots", callsRule],
+		["LLM_MAX_CALLS_PER_HOUR", "0", callsRule],
+		["LLM_MAX_CALLS_PER_HOUR", "-1", callsRule],
+		["LLM_MAX_CALLS_PER_HOUR", "2.5", callsRule],
+		["LLM_MAX_CALLS_PER_HOUR", "100001", callsRule],
 	])("rejects %s=%s, naming the variable and the rule", (name, value, rule) => {
 		const error = problemsWith({ [name]: value });
 
@@ -240,7 +260,12 @@ describe("logLlmConfig", () => {
 			{
 				level: "info",
 				args: [
-					{ provider: "anthropic", model: defaultModel, timeoutMs: 15_000 },
+					{
+						provider: "anthropic",
+						model: defaultModel,
+						timeoutMs: 15_000,
+						maxCallsPerHour: 100,
+					},
 					"AI on",
 				],
 			},

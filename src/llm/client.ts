@@ -13,6 +13,8 @@ export type LlmError =
 	| { readonly kind: "invalid-output"; readonly detail: string }
 	/** Calls are paused for a while after too many failures in a row. */
 	| { readonly kind: "circuit-open" }
+	/** The cap on AI calls in an hour is reached (D43); calls resume as the hour moves on. */
+	| { readonly kind: "over-budget" }
 	/** AI is off: no API key is set (D12). */
 	| { readonly kind: "disabled" }
 	/**

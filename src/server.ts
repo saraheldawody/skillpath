@@ -26,7 +26,10 @@ try {
 // One logger for Fastify and the LLM client, and one LLM client for the
 // whole app, so every feature shares its circuit breaker (D17).
 const log = pino();
-const llm = createResilientClient(createLlmClient(config.llm), { log });
+const llm = createResilientClient(createLlmClient(config.llm), {
+	log,
+	maxCallsPerHour: config.llm.maxCallsPerHour,
+});
 const app = buildApp(
 	{ db, dataset, llm, aiStatus: aiStatus(config.llm) },
 	{ loggerInstance: log },

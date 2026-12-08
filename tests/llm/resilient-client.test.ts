@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { loadConfig } from "../../src/config.js";
+import { defaultMaxCallsPerHour, loadConfig } from "../../src/config.js";
 import type { LlmClient, LlmRequest, LlmResult } from "../../src/llm/client.js";
 import { createLlmClient } from "../../src/llm/create-client.js";
 import { createFakeClient, type FakeReply } from "../../src/llm/fake-client.js";
 import {
+	budgetWindowMs,
 	createResilientClient,
 	type LlmLog,
 } from "../../src/llm/resilient-client.js";
@@ -28,9 +29,19 @@ function collectingLog() {
 
 /** A resilient client around a fake that gives these replies. */
 function setup(first: FakeReply, ...rest: FakeReply[]) {
+	return capped(defaultMaxCallsPerHour, first, ...rest);
+}
+
+/** The same, with its own cap on calls an hour (D43). */
+function capped(
+	maxCallsPerHour: number,
+	first: FakeReply,
+	...rest: FakeReply[]
+) {
 	const fake = createFakeClient(first, ...rest);
 	const { log, lines } = collectingLog();
-	return { fake, lines, client: createResilientClient(fake, { log }) };
+	const client = createResilientClient(fake, { log, maxCallsPerHour });
+	return { fake, lines, client };
 }
 
 const schema = z.object({ text: z.string() });
@@ -256,7 +267,10 @@ describe("circuit breaker (D17)", () => {
 				return { ok: false, error: { kind: "disabled" } };
 			},
 		};
-		const client = createResilientClient(inner, { log });
+		const client = createResilientClient(inner, {
+			log,
+			maxCallsPerHour: defaultMaxCallsPerHour,
+		});
 
 		const slow = ask(client, "slow");
 		const fail = ask(client, "fail");
@@ -276,7 +290,10 @@ describe("circuit breaker (D17)", () => {
 			ANTHROPIC_API_KEY: "test-key-not-real",
 			LLM_FAULT: "down",
 		});
-		const client = createResilientClient(createLlmClient(config.llm), { log });
+		const client = createResilientClient(createLlmClient(config.llm), {
+			log,
+			maxCallsPerHour: config.llm.maxCallsPerHour,
+		});
 
 		expect(await settled(ask(client))).toEqual(downResult);
 		expect(await ask(client)).toEqual(circuitOpenResult);
@@ -374,7 +391,7 @@ describe("logging (D17)", () => {
 			);
 		const client = createResilientClient(
 			createLlmClient(config.llm, { fetch }),
-			{ log },
+			{ log, maxCallsPerHour: config.llm.maxCallsPerHour },
 		);
 
 		expect(await ask(client)).toEqual({
@@ -445,5 +462,76 @@ describe("agent runs (D30)", () => {
 
 		expect(await askAgent(client)).toEqual({ ok: true, value: "Hi!" });
 		expect(await askAgent(client)).toEqual({ ok: true, value: "Hi!" });
+	});
+});
+
+describe("the hourly cap on calls (D43)", () => {
+	const overBudget = { ok: false, error: { kind: "over-budget" } };
+	const askAgent = (client: LlmClient, maxSteps = 5) =>
+		client.runAgent({
+			feature: "negotiator",
+			system: "Be brief.",
+			messages: [{ role: "user", text: "Hi?" }],
+			tools: [],
+			maxSteps,
+		});
+	const replyHi = { agent: { reply: "Hi!" } };
+
+	it("makes calls up to the cap, then answers over-budget without calling the AI, and logs it", async () => {
+		const { client, fake, lines } = capped(2, hi);
+
+		expect(await ask(client)).toEqual(hiResult);
+		expect(await ask(client)).toEqual(hiResult);
+		expect(await ask(client)).toEqual(overBudget);
+
+		expect(fake.requests).toHaveLength(2);
+		expect(lines.at(-1)).toMatchObject({
+			level: "warn",
+			fields: { feature: "test", attempts: 0, result: "over-budget" },
+		});
+	});
+
+	it("counts every attempt: a retry stops with over-budget once the cap is used", async () => {
+		const { client, fake } = capped(2, down, down, hi);
+
+		expect(await settled(ask(client))).toEqual(overBudget);
+		expect(fake.requests).toHaveLength(2);
+	});
+
+	it("makes calls again once an hour has passed since the oldest one", async () => {
+		const { client } = capped(1, hi);
+		await ask(client);
+
+		await vi.advanceTimersByTimeAsync(budgetWindowMs - 1);
+		expect(await ask(client)).toEqual(overBudget);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(await ask(client)).toEqual(hiResult);
+	});
+
+	it("counts an agent run as its step limit, and refuses one the cap has too few calls left for", async () => {
+		const { client, fake } = capped(6, replyHi, hi);
+
+		expect(await askAgent(client)).toEqual({ ok: true, value: "Hi!" });
+		// One call is left, and a run may take 5.
+		expect(await askAgent(client)).toEqual(overBudget);
+		expect(await ask(client)).toEqual(hiResult);
+		expect(await ask(client)).toEqual(overBudget);
+		expect(fake.agentRequests).toHaveLength(1);
+		expect(fake.requests).toHaveLength(1);
+	});
+
+	it("is not an outage: it neither opens the circuit nor takes its trial call", async () => {
+		const { client } = capped(3, down, down, down, hi);
+		// Three outages use the cap and open the circuit.
+		expect(await settled(ask(client))).toEqual(downResult);
+		await vi.advanceTimersByTimeAsync(60_000);
+
+		// The circuit would let a trial call through, but the cap is used.
+		expect(await ask(client)).toEqual(overBudget);
+		await vi.advanceTimersByTimeAsync(budgetWindowMs);
+
+		// The trial call is still there to close the circuit.
+		expect(await ask(client)).toEqual(hiResult);
+		expect(await ask(client)).toEqual(hiResult);
 	});
 });

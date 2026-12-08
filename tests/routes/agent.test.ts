@@ -3,6 +3,7 @@ import { fallbackReply } from "../../src/agent/negotiator.js";
 import { maxChatHistory, maxShownTurns } from "../../src/api/schemas.js";
 import { buildApp } from "../../src/app.js";
 import { openDatabase } from "../../src/db/client.js";
+import type { LlmClient } from "../../src/llm/client.js";
 import { createFakeClient, type FakeReply } from "../../src/llm/fake-client.js";
 import { loadDataset } from "../../src/load-data.js";
 
@@ -390,4 +391,113 @@ describe("the saved coach chat (D36)", () => {
 			expect(notUuid.statusCode).toBe(400);
 		},
 	);
+});
+
+describe("one coach answer at a time per profile (D43)", () => {
+	/** A coach whose runs wait until the test opens the gate; later runs go through. */
+	function gatedCoach() {
+		let open = () => {};
+		const gate = new Promise<void>((resolve) => {
+			open = resolve;
+		});
+		let started = () => {};
+		const firstStarted = new Promise<void>((resolve) => {
+			started = resolve;
+		});
+		let runs = 0;
+		const llm: LlmClient = {
+			generate: async () => ({ ok: false, error: { kind: "disabled" } }),
+			async runAgent() {
+				runs++;
+				started();
+				await gate;
+				return { ok: true, value: "Docker comes first." };
+			},
+		};
+		return { llm, open, firstStarted, runs: () => runs };
+	}
+
+	async function startGated() {
+		const coach = gatedCoach();
+		const app = buildApp({
+			db: openDatabase(":memory:"),
+			dataset,
+			llm: coach.llm,
+		});
+		apps.push(app);
+		const newProfile = async () =>
+			(
+				await app.inject({
+					method: "POST",
+					url: "/profiles",
+					body: {
+						name: "Sam",
+						yearsOfExperience: 1,
+						weeklyHours: 10,
+						skills: [],
+						goal: { kind: "stack", skillIds: [88, 13] },
+					},
+				})
+			).json<{ id: string }>().id;
+		const talk = (profileId: string, message: string) =>
+			app.inject({
+				method: "POST",
+				url: `/profiles/${profileId}/agent`,
+				body: { message },
+			});
+		const said = async (profileId: string) =>
+			(
+				await app.inject({
+					method: "GET",
+					url: `/profiles/${profileId}/agent/messages`,
+				})
+			)
+				.json<{ turns: { role: string; text?: string }[] }>()
+				.turns.map((turn) => turn.text ?? turn.role);
+		return { ...coach, newProfile, talk, said };
+	}
+
+	it("refuses a second message while the first is answered, saves nothing for it, and takes the next one", async () => {
+		const { open, firstStarted, runs, newProfile, talk, said } =
+			await startGated();
+		const id = await newProfile();
+
+		const first = talk(id, "Why Docker first?");
+		await firstStarted;
+		const second = await talk(id, "And Kubernetes?");
+
+		expect(second.statusCode).toBe(409);
+		expect(second.json()).toEqual({
+			statusCode: 409,
+			error: "Conflict",
+			message:
+				"the coach is still answering your last message: wait for its answer, then send again",
+			kind: "busy",
+		});
+		expect(runs()).toBe(1);
+
+		open();
+		expect((await first).statusCode).toBe(200);
+		expect((await talk(id, "Thanks!")).statusCode).toBe(200);
+		expect(await said(id)).toEqual([
+			"Why Docker first?",
+			"assistant",
+			"Thanks!",
+			"assistant",
+		]);
+	});
+
+	it("does not hold up another profile's coach", async () => {
+		const { open, firstStarted, newProfile, talk } = await startGated();
+		const sam = await newProfile();
+		const alex = await newProfile();
+
+		const first = talk(sam, "Why Docker first?");
+		await firstStarted;
+		const other = talk(alex, "Why Kubernetes?");
+		open();
+
+		expect((await first).statusCode).toBe(200);
+		expect((await other).statusCode).toBe(200);
+	});
 });

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fallbackReply } from "../../src/agent/negotiator.js";
 import { buildApp } from "../../src/app.js";
-import { llmFaults } from "../../src/config.js";
+import { defaultMaxCallsPerHour, llmFaults } from "../../src/config.js";
 import { openDatabase } from "../../src/db/client.js";
 import type { LlmClient, LlmError } from "../../src/llm/client.js";
 import { createFakeClient } from "../../src/llm/fake-client.js";
@@ -124,6 +124,7 @@ const everyError = {
 	"provider-down": { kind: "provider-down" },
 	"invalid-output": { kind: "invalid-output", detail: "steps: expected array" },
 	"circuit-open": { kind: "circuit-open" },
+	"over-budget": { kind: "over-budget" },
 	disabled: { kind: "disabled" },
 	rejected: { kind: "rejected", status: 401 },
 } as const satisfies {
@@ -133,6 +134,20 @@ const everyError = {
 describe("every AI route falls back when the AI fails (fake client)", () => {
 	it.each(Object.values(everyError))("$kind", async (error) => {
 		await expectFallbacksEverywhere(start(createFakeClient({ error })));
+	});
+});
+
+describe("every AI route falls back once the hourly cap is used (D43)", () => {
+	it("without calling the AI", async () => {
+		const { log, attempts } = attemptsLog();
+		const fake = createFakeClient({ error: { kind: "disabled" } });
+		const app = start(createResilientClient(fake, { log, maxCallsPerHour: 0 }));
+
+		await expectFallbacksEverywhere(app);
+
+		expect(fake.requests).toEqual([]);
+		expect(fake.agentRequests).toEqual([]);
+		expect(attempts).toEqual([0, 0, 0]);
 	});
 });
 
@@ -170,7 +185,12 @@ describe("every AI route falls back with each LLM_FAULT, as the server wires the
 	it.each(llmFaults)("LLM_FAULT=%s", async (fault) => {
 		vi.useFakeTimers({ toFake: ["setTimeout"] });
 		const { log, attempts } = attemptsLog();
-		const app = start(createResilientClient(faultClient(fault), { log }));
+		const app = start(
+			createResilientClient(faultClient(fault), {
+				log,
+				maxCallsPerHour: defaultMaxCallsPerHour,
+			}),
+		);
 
 		await expectFallbacksEverywhere(app, settle);
 

@@ -2,6 +2,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { buildApp } from "../../src/app.js";
+import { defaultMaxCallsPerHour } from "../../src/config.js";
 import { openDatabase } from "../../src/db/client.js";
 import { createAiSdkClient } from "../../src/llm/ai-sdk-client.js";
 import { createResilientClient } from "../../src/llm/resilient-client.js";
@@ -106,7 +107,7 @@ async function start(...turns: Turn[]) {
 	const quiet = { info: () => {}, warn: () => {} };
 	const llm = createResilientClient(
 		createAiSdkClient(model, { timeoutMs: 2000 }),
-		{ log: quiet },
+		{ log: quiet, maxCallsPerHour: defaultMaxCallsPerHour },
 	);
 	const app = buildApp({ db: openDatabase(":memory:"), dataset, llm });
 	apps.push(app);
