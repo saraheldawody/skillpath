@@ -162,23 +162,29 @@ describe("nextStep", () => {
 });
 
 describe("summary (D25)", () => {
-	it("counts hours: done out of not skipped, hours left, and weeks left rounded up", () => {
+	it("counts hours: done out of not skipped, hours left, weeks left rounded up, and skipped out of all", () => {
 		expect(summary(path)).toEqual({
 			percentDone: 0,
 			hoursLeft: 85,
 			weeksLeft: 9,
+			hoursSkipped: 0,
+			percentSkipped: 0,
 		});
 		// 16 of 85 hours = 18.8%.
 		expect(summary(apply(path, [markDone, 1]))).toEqual({
 			percentDone: 18,
 			hoursLeft: 69,
 			weeksLeft: 7,
+			hoursSkipped: 0,
+			percentSkipped: 0,
 		});
-		// Docker skipped: 16 of 61 hours = 26.2%.
+		// Docker skipped: 16 of 61 hours = 26.2% done; 24 of 85 hours = 28.2% skipped.
 		expect(summary(apply(path, [markDone, 1], [markSkipped, 2]))).toEqual({
 			percentDone: 26,
 			hoursLeft: 45,
 			weeksLeft: 5,
+			hoursSkipped: 24,
+			percentSkipped: 28,
 		});
 	});
 
@@ -202,11 +208,29 @@ describe("summary (D25)", () => {
 			percentDone: 99,
 			hoursLeft: 1,
 			weeksLeft: 1,
+			hoursSkipped: 0,
+			percentSkipped: 0,
+		});
+		// 199 of 200 hours skipped is 99.5%: still 99, as one step is not skipped.
+		const skipped = (s: SavedPath["steps"][number]) =>
+			s.position === 1 ? { ...s, status: "skipped" as const } : s;
+		expect(summary({ ...almost, steps: almost.steps.map(skipped) })).toEqual({
+			percentDone: 0,
+			hoursLeft: 1,
+			weeksLeft: 1,
+			hoursSkipped: 199,
+			percentSkipped: 99,
 		});
 	});
 
 	it("is 100% with nothing left when every step is done or skipped, or there are no steps", () => {
-		const finished = { percentDone: 100, hoursLeft: 0, weeksLeft: 0 };
+		const finished = {
+			percentDone: 100,
+			hoursLeft: 0,
+			weeksLeft: 0,
+			hoursSkipped: 0,
+			percentSkipped: 0,
+		};
 
 		expect(
 			summary(apply(path, [markDone, 1], [markDone, 2], [markDone, 3])),
@@ -215,7 +239,7 @@ describe("summary (D25)", () => {
 			summary(
 				apply(path, [markSkipped, 1], [markSkipped, 2], [markSkipped, 3]),
 			),
-		).toEqual(finished);
+		).toEqual({ ...finished, hoursSkipped: 85, percentSkipped: 100 });
 		expect(summary({ ...path, steps: [] })).toEqual(finished);
 	});
 

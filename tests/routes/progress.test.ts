@@ -13,7 +13,13 @@ afterEach(async () => {
 });
 
 type Step = { position: number; skillName: string; status: string };
-type Summary = { percentDone: number; hoursLeft: number; weeksLeft: number };
+type Summary = {
+	percentDone: number;
+	hoursLeft: number;
+	weeksLeft: number;
+	hoursSkipped: number;
+	percentSkipped: number;
+};
 type Progress = { next: Step | null; summary: Summary };
 
 /**
@@ -99,6 +105,8 @@ describe("POST /paths/:id/steps/:stepId/done and /skip (D25)", () => {
 			percentDone: 18,
 			hoursLeft: 69,
 			weeksLeft: 7,
+			hoursSkipped: 0,
+			percentSkipped: 0,
 		});
 		const saved = await app.inject({
 			method: "GET",
@@ -118,6 +126,9 @@ describe("POST /paths/:id/steps/:stepId/done and /skip (D25)", () => {
 			percentDone: 26,
 			hoursLeft: 45,
 			weeksLeft: 5,
+			// Docker's 24 of the 85 hours: 28.2%.
+			hoursSkipped: 24,
+			percentSkipped: 28,
 		});
 	});
 
@@ -214,6 +225,8 @@ describe("POST /paths/:id/steps/:stepId/move (D28)", () => {
 			percentDone: 18,
 			hoursLeft: 69,
 			weeksLeft: 7,
+			hoursSkipped: 0,
+			percentSkipped: 0,
 		});
 		expect(await saved()).toEqual([
 			[1, "Docker", "todo"],
@@ -284,7 +297,13 @@ describe("GET /paths/:id/next", () => {
 		expect(end.statusCode).toBe(200);
 		expect(end.json()).toEqual({
 			next: null,
-			summary: { percentDone: 100, hoursLeft: 0, weeksLeft: 0 },
+			summary: {
+				percentDone: 100,
+				hoursLeft: 0,
+				weeksLeft: 0,
+				hoursSkipped: 24,
+				percentSkipped: 28,
+			},
 		});
 	});
 
@@ -313,7 +332,13 @@ describe("GET /paths/:id/next", () => {
 				tip: null,
 				tasks: { done: 0, total: 2, percent: 0, currentLevel: 1 },
 			},
-			summary: { percentDone: 0, hoursLeft: 85, weeksLeft: 9 },
+			summary: {
+				percentDone: 0,
+				hoursLeft: 85,
+				weeksLeft: 9,
+				hoursSkipped: 0,
+				percentSkipped: 0,
+			},
 		});
 	});
 

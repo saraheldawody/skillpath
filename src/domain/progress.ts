@@ -73,11 +73,16 @@ export type ProgressSummary = {
 	readonly hoursLeft: number;
 	/** Weeks those hours take at the path's weekly hours, rounded up. */
 	readonly weeksLeft: number;
+	/** Hours of the skipped steps, whether the AI or the user skipped them. */
+	readonly hoursSkipped: number;
+	/** Skipped hours out of all the steps' hours, rounded down: 100 only when every step is skipped. */
+	readonly percentSkipped: number;
 };
 
 /**
  * How far along the path is, counted in hours (D25). Skipped steps count
- * neither as done nor as left, so a path the AI trimmed still starts at 0%.
+ * neither as done nor as left, so a path the AI trimmed still starts at 0%;
+ * their hours are counted on their own.
  */
 export function summary(
 	path: Pick<SavedPath, "steps" | "weeklyHours">,
@@ -88,10 +93,14 @@ export function summary(
 			.reduce((sum, step) => sum + step.hours, 0);
 	const done = hoursWith("done");
 	const hoursLeft = hoursWith("todo");
+	const hoursSkipped = hoursWith("skipped");
 	const planned = done + hoursLeft;
+	const all = planned + hoursSkipped;
 	return {
 		percentDone: planned === 0 ? 100 : Math.floor((done / planned) * 100),
 		hoursLeft,
 		weeksLeft: weeksFor(hoursLeft, path.weeklyHours),
+		hoursSkipped,
+		percentSkipped: all === 0 ? 0 : Math.floor((hoursSkipped / all) * 100),
 	};
 }

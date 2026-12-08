@@ -108,8 +108,8 @@ function nextCard(
 }
 
 /**
- * The path: a Next step card, the totals, and the numbered steps with their
- * tasks, Done and Skip. Today's task shows in the card only while its step
+ * The path: a Next step card, the totals with the hours done, left and
+ * skipped, and the numbered steps with their tasks, Done and Skip. Today's task shows in the card only while its step
  * is still the next one (D38).
  */
 export function pathView(path: NamedPath, today?: Standup): SafeHtml {
@@ -131,7 +131,7 @@ export function pathView(path: NamedPath, today?: Standup): SafeHtml {
 </tr>`,
 	);
 	return html`${nextCard(next, today)}
-<p><strong>Total: ${plural(path.weeks, "week", "weeks")}</strong> (${path.totalHours} h at ${path.weeklyHours} h a week). ${progress.percentDone}% done, ${progress.hoursLeft} h left: about ${plural(progress.weeksLeft, "week", "weeks")}.</p>
+<p><strong>Total: ${plural(path.weeks, "week", "weeks")}</strong> (${path.totalHours} h at ${path.weeklyHours} h a week). ${progress.percentDone}% done, ${progress.hoursLeft} h left: about ${plural(progress.weeksLeft, "week", "weeks")}. ${progress.hoursSkipped} h skipped (${progress.percentSkipped}%).</p>
 ${path.meta?.source === "fallback" && html`<p><small>${path.meta.note}</small></p>`}
 <table>
 	<thead><tr><th scope="col">Step</th><th scope="col">Skill</th><th scope="col">Level</th><th scope="col">Hours</th><th scope="col">Tasks</th><th scope="col">Status</th><th scope="col">Mark</th></tr></thead>

@@ -93,6 +93,8 @@ export const progressSchema = z.strictObject({
 		percentDone: z.number().int().min(0).max(100),
 		hoursLeft: z.number().int().min(0),
 		weeksLeft: z.number().int().min(0),
+		hoursSkipped: z.number().int().min(0),
+		percentSkipped: z.number().int().min(0).max(100),
 	}),
 });
 

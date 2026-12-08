@@ -169,9 +169,10 @@ describe("pathView (D32)", () => {
 		]);
 	});
 
-	it("gives the total weeks and how far along the path is", () => {
+	it("gives the total weeks, how far along the path is, and the hours skipped", () => {
+		// Git's 10 h skipped of the steps' 64 h: 15.6%.
 		expect(pathView(path).text).toContain(
-			"<strong>Total: 6 weeks</strong> (54 h at 10 h a week). 29% done, 38 h left: about 4 weeks.",
+			"<strong>Total: 6 weeks</strong> (54 h at 10 h a week). 29% done, 38 h left: about 4 weeks. 10 h skipped (15%).</p>",
 		);
 	});
 

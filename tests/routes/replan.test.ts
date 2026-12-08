@@ -190,6 +190,8 @@ describe("POST /profiles/:id/path/replan (D26)", () => {
 			percentDone: 4,
 			hoursLeft: 239,
 			weeksLeft: 24,
+			hoursSkipped: 0,
+			percentSkipped: 0,
 		});
 		expect(next.json().next.skillName).toBe("Linux");
 	});
