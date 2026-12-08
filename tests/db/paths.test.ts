@@ -4,6 +4,7 @@ import { type Db, openDatabase } from "../../src/db/client.js";
 import {
 	getLatestPath,
 	getPath,
+	isNewestPath,
 	type PathPlan,
 	savePath,
 	saveStepOrder,
@@ -314,6 +315,35 @@ describe("getPath", () => {
 
 	it("returns undefined for an id no path has", () => {
 		expect(getPath(db, missingId)).toBeUndefined();
+	});
+});
+
+describe("isNewestPath (D43)", () => {
+	it("is true for the profile's newest path, and false for an older one", () => {
+		const first = savePath(db, profileId, plan);
+		const second = savePath(db, profileId, plan);
+
+		expect(isNewestPath(db, second?.id ?? "")).toBe(true);
+		expect(isNewestPath(db, first?.id ?? "")).toBe(false);
+	});
+
+	it("does not count another profile's paths", () => {
+		const ours = savePath(db, profileId, plan);
+		const other = createProfile(db, {
+			name: "Alex",
+			yearsOfExperience: 2,
+			weeklyHours: 8,
+			skills: [],
+			goal: { kind: "role", roleId: "devops" },
+		}).id;
+		savePath(db, other, plan);
+		savePath(db, other, plan);
+
+		expect(isNewestPath(db, ours?.id ?? "")).toBe(true);
+	});
+
+	it("is false for an id no path has", () => {
+		expect(isNewestPath(db, missingId)).toBe(false);
 	});
 });
 

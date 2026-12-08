@@ -182,6 +182,10 @@ const names = (items: readonly { skillName: string }[]) =>
 /** A path's hours a week and how many weeks it takes. */
 export type PathHours = Pick<NamedPath, "weeklyHours" | "weeks">;
 
+/** Said when a step change went to an old path, and the newest one is shown instead (D43). */
+export const stalePathNote =
+	"Your path changed somewhere else, so the newest one is shown now. Try your change again.";
+
 /**
  * A line for What changed when a replan used other hours a week (D35), with
  * the weeks before and after; undefined when the hours stayed the same.

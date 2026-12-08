@@ -17,7 +17,13 @@ import { createApi } from "./api.js";
 import { chatView, confirmSkipMessage } from "./coach-view.js";
 import { html, type SafeHtml } from "./html.js";
 import { icon, iconNamed } from "./icons.js";
-import { diffView, gapView, hoursNote, pathView } from "./path-view.js";
+import {
+	diffView,
+	gapView,
+	hoursNote,
+	pathView,
+	stalePathNote,
+} from "./path-view.js";
 import {
 	aboutFromFields,
 	chatMessageFromFields,
@@ -435,12 +441,28 @@ async function removeGapSkill(state: State, skillId: number): Promise<void> {
 	);
 }
 
+/**
+ * After a step change the server refused because this page's path is not
+ * the newest (D43): the newest path and the gap are loaded, and the path
+ * says so. Says whether that was the refusal.
+ */
+async function reloadIfStale(state: State, body: unknown): Promise<boolean> {
+	const conflict = conflictSchema.safeParse(body);
+	if (!conflict.success || conflict.data.kind !== "stale-path") return false;
+	if (state.profile === undefined) return false;
+	const problem = await reloadPlan(state, state.profile.id);
+	renderPlan(state);
+	say("path", problem ?? stalePathNote);
+	return true;
+}
+
 /** Skips a step; a goal step is skipped only once the user confirms (D28). */
 async function skipStep(state: State, position: number): Promise<void> {
 	const path = state.path;
 	if (path === undefined) return;
 	let marked = await api.skipStep(path.id, position, false);
 	if (!marked.ok) {
+		if (await reloadIfStale(state, marked.body)) return;
 		const conflict = conflictSchema.safeParse(marked.body);
 		const ask = conflict.success && conflict.data.kind === "needs-confirmation";
 		const name = path.steps.find((s) => s.position === position)?.skillName;
@@ -448,7 +470,10 @@ async function skipStep(state: State, position: number): Promise<void> {
 			return say("path", ask ? "Not skipped." : marked.message);
 		}
 		marked = await api.skipStep(path.id, position, true);
-		if (!marked.ok) return say("path", marked.message);
+		if (!marked.ok) {
+			if (await reloadIfStale(state, marked.body)) return;
+			return say("path", marked.message);
+		}
 	}
 	state.path = marked.value;
 	state.diff = undefined;
@@ -456,10 +481,23 @@ async function skipStep(state: State, position: number): Promise<void> {
 }
 
 /**
+ * Puts the focus back on a step's dropdown once the path is drawn again: in
+ * the Next step card if it was there and still is, else in the table.
+ */
+function focusStatus(position: number, inCard: boolean): void {
+	const at = `select[name=step-status][data-position="${position}"]`;
+	const again =
+		(inCard ? document.querySelector(`#path-body article ${at}`) : null) ??
+		document.querySelector(`#path-body tbody ${at}`);
+	if (again instanceof HTMLSelectElement) again.focus();
+}
+
+/**
  * Saves the status picked in a step's dropdown (D40). The dropdown waits
- * meanwhile; on an error it goes back and the path says why. The path is
- * drawn again, so the focus goes back to the same dropdown, or to the
- * step's row when the Next step card moved on.
+ * meanwhile; on an error it goes back and the path says why, or, for an old
+ * path, the newest one is shown (D43). The path is drawn again, so the
+ * focus goes back to the same dropdown, or to the step's row when the Next
+ * step card moved on.
  */
 async function changeStatus(
 	state: State,
@@ -474,6 +512,9 @@ async function changeStatus(
 	select.disabled = true;
 	const answer = await api.setStepStatus(path.id, position, status);
 	if (!answer.ok) {
+		if (await reloadIfStale(state, answer.body)) {
+			return focusStatus(position, inCard);
+		}
 		select.value = step.status;
 		select.disabled = false;
 		select.focus();
@@ -482,11 +523,7 @@ async function changeStatus(
 	state.path = answer.value;
 	state.diff = undefined;
 	renderPlan(state);
-	const at = `select[name=step-status][data-position="${position}"]`;
-	const again =
-		(inCard ? document.querySelector(`#path-body article ${at}`) : null) ??
-		document.querySelector(`#path-body tbody ${at}`);
-	if (again instanceof HTMLSelectElement) again.focus();
+	focusStatus(position, inCard);
 }
 
 /** Fills the task popup from state: the step from the path, its tasks from the server (D37). */

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, max, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, max, sql } from "drizzle-orm";
 import type { AiMeta } from "../domain/ai-meta.js";
 import {
 	type Path,
@@ -105,6 +105,28 @@ export function getLatestPath(
 		.limit(1)
 		.get();
 	return newest === undefined ? undefined : readPath(db, newest.id);
+}
+
+/**
+ * Whether the path is its profile's newest version (D27), the only one a
+ * step change may go to (D43). False for a path that does not exist.
+ */
+export function isNewestPath(db: Db, pathId: string): boolean {
+	const path = db
+		.select({ profileId: paths.profileId, version: paths.version })
+		.from(paths)
+		.where(eq(paths.id, pathId))
+		.get();
+	if (path === undefined) return false;
+	const newer = db
+		.select({ id: paths.id })
+		.from(paths)
+		.where(
+			and(eq(paths.profileId, path.profileId), gt(paths.version, path.version)),
+		)
+		.limit(1)
+		.get();
+	return newer === undefined;
 }
 
 /** The path with this id, or undefined if there is none. */

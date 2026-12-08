@@ -6,7 +6,12 @@ import {
 	progressSchema,
 } from "../api/schemas.js";
 import type { Db } from "../db/client.js";
-import { getPath, saveStepOrder, saveStepStatuses } from "../db/paths.js";
+import {
+	getPath,
+	isNewestPath,
+	saveStepOrder,
+	saveStepStatuses,
+} from "../db/paths.js";
 import { getDoneTaskIdsForPath } from "../db/tasks.js";
 import type { Dataset } from "../domain/data.js";
 import { buildGraph } from "../domain/graph.js";
@@ -90,9 +95,22 @@ export const progressRoutes: FastifyPluginAsyncZod<
 		return { status: 409, body } as const;
 	}
 
+	/** A change to a path that is not the profile's newest version (D43). */
+	const stale = (id: string) =>
+		({
+			status: 409,
+			body: {
+				statusCode: 409,
+				error: "Conflict",
+				message: `path ${id} is not the newest version: the path changed since it was read`,
+				kind: "stale-path",
+			},
+		}) as const;
+
 	/**
 	 * Applies a change to the stored path and saves it: the shared steps of
-	 * the done, skip and move routes.
+	 * the done, status, skip and move routes. Only the profile's newest path
+	 * can change, so an old page cannot change an old version (D43).
 	 */
 	function change(
 		id: string,
@@ -103,6 +121,7 @@ export const progressRoutes: FastifyPluginAsyncZod<
 		if (path === undefined) {
 			return { status: 404, body: pathNotFound(id) } as const;
 		}
+		if (!isNewestPath(db, id)) return stale(id);
 		const edited = edit(path);
 		if (!edited.ok) return refused(edited);
 		const saved = save(db, edited.path);

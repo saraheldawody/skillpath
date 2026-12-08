@@ -354,6 +354,54 @@ describe("PUT /paths/:id/steps/:stepId/status (D40)", () => {
 	});
 });
 
+describe("a step change to a path that is not the newest (D43)", () => {
+	async function startReplanned() {
+		const started = await startWithPath();
+		const replanned = await started.app.inject({
+			method: "POST",
+			url: `/profiles/${started.profileId}/path/replan`,
+		});
+		expect(replanned.statusCode).toBe(201);
+		return { ...started, newestId: replanned.json<{ id: string }>().id };
+	}
+
+	it("is refused by each route with a 409 stale-path, and changes neither version", async () => {
+		const { pathId, mark, move, setStatus, next, saved } =
+			await startReplanned();
+		const newestBefore = await saved();
+		const oldBefore = (await next(pathId)).json();
+
+		const answers = [
+			await mark("done", 1),
+			await mark("skip", 1),
+			await move(2, { to: 1 }),
+			await setStatus(1, { status: "in-progress" }),
+		];
+
+		for (const res of answers) {
+			expect(res.statusCode).toBe(409);
+			expect(res.json()).toEqual({
+				statusCode: 409,
+				error: "Conflict",
+				message: `path ${pathId} is not the newest version: the path changed since it was read`,
+				kind: "stale-path",
+			});
+		}
+		expect(await saved()).toEqual(newestBefore);
+		expect((await next(pathId)).json()).toEqual(oldBefore);
+	});
+
+	it("still changes the newest path, and an old one can still be read", async () => {
+		const { pathId, newestId, mark, next, saved } = await startReplanned();
+
+		const res = await mark("done", 1, newestId);
+
+		expect(res.statusCode).toBe(200);
+		expect((await saved())[0]).toEqual([1, "DevOps", "done"]);
+		expect((await next(pathId)).statusCode).toBe(200);
+	});
+});
+
 describe("GET /paths/:id/next", () => {
 	it("moves forward as steps are done or skipped, and gives null at the end", async () => {
 		const { mark, skip, next } = await startWithPath();

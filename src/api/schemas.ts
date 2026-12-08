@@ -105,13 +105,14 @@ export type MarkedPath = z.infer<typeof markedPathSchema>;
 
 /**
  * A change to a path that its rules refuse (D28). `kind` tells the screen
- * whether a confirm button can make it go through.
+ * whether a confirm button can make it go through, or whether the path is
+ * not the newest, so the screen loads the newest one (D43).
  */
 export const conflictSchema = z.strictObject({
 	statusCode: z.literal(409),
 	error: z.literal("Conflict"),
 	message: z.string(),
-	kind: z.enum(["breaks-order", "needs-confirmation"]),
+	kind: z.enum(["breaks-order", "needs-confirmation", "stale-path"]),
 });
 
 /**
