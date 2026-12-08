@@ -19,6 +19,7 @@ import {
 	replannedPathSchema,
 } from "../api/schemas.js";
 import {
+	type About,
 	type Goal,
 	type NewProfile,
 	type Profile,
@@ -137,6 +138,9 @@ export function createApi(fetchFn: FetchLike) {
 			skills: readonly ProfileSkill[],
 		): Promise<ApiResult<Profile>> =>
 			call("PUT", `${profileUrl(id)}/skills`, profileSchema, skills),
+		/** Name, years and hours (D35); the path keeps its hours until a replan. */
+		saveAbout: (id: string, about: About): Promise<ApiResult<Profile>> =>
+			call("PUT", `${profileUrl(id)}/about`, profileSchema, about),
 		saveGoal: (id: string, goal: Goal): Promise<ApiResult<Profile>> =>
 			call("PUT", `${profileUrl(id)}/goal`, profileSchema, goal),
 		/** Skills for a free-text goal (D19); nothing is saved. */

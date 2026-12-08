@@ -2,10 +2,11 @@ import { type AiStatus, type Catalog, maxChatText } from "../api/schemas.js";
 import type { AiMeta } from "../domain/ai-meta.js";
 import * as field from "../domain/fields.js";
 import {
+	type About,
+	aboutSchema,
 	type Goal,
 	goalSchema,
 	type NewProfile,
-	newProfileSchema,
 	type ProfileSkill,
 	profileSkillsSchema,
 } from "../domain/profile.js";
@@ -158,6 +159,18 @@ export function gapSkillFromFields(
 		: { ok: false, message: `target level: ${firstIssue(level.error.issues)}` };
 }
 
+/** Name, years and hours, for a new profile and for a change to one (D35). */
+export function aboutFromFields(fields: Fields): FormResult<About> {
+	const parsed = aboutSchema.safeParse({
+		name: text(fields.get("name")),
+		yearsOfExperience: whole(fields.get("years")),
+		weeklyHours: whole(fields.get("hours")),
+	});
+	return parsed.success
+		? { ok: true, value: parsed.data }
+		: { ok: false, message: firstIssue(parsed.error.issues) };
+}
+
 /** A new profile from the whole form. */
 export function newProfileFromFields(
 	fields: Fields,
@@ -167,16 +180,12 @@ export function newProfileFromFields(
 	if (!skills.ok) return skills;
 	const goal = goalFromFields(fields);
 	if (!goal.ok) return goal;
-	const parsed = newProfileSchema.safeParse({
-		name: text(fields.get("name")),
-		yearsOfExperience: whole(fields.get("years")),
-		weeklyHours: whole(fields.get("hours")),
-		skills: skills.value,
-		goal: goal.value,
-	});
-	return parsed.success
-		? { ok: true, value: parsed.data }
-		: { ok: false, message: firstIssue(parsed.error.issues) };
+	const about = aboutFromFields(fields);
+	if (!about.ok) return about;
+	return {
+		ok: true,
+		value: { ...about.value, skills: skills.value, goal: goal.value },
+	};
 }
 
 /** A message to the coach (D30): not empty, and not longer than the server takes. */

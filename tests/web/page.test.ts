@@ -158,7 +158,7 @@ describe("the page (D32)", () => {
 		);
 
 		expect([...classes].sort()).toEqual([
-			"about-done",
+			"about-actions",
 			"about-row",
 			"card",
 			"checklist",

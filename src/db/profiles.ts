@@ -1,5 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import {
+	type About,
 	type GapChoice,
 	type Goal,
 	type NewProfile,
@@ -57,6 +58,26 @@ export function setGoal(db: Db, id: string, goal: Goal): Profile | undefined {
 		const { changes } = tx
 			.update(profiles)
 			.set({ goal })
+			.where(eq(profiles.id, id))
+			.run();
+		return changes === 0 ? undefined : readProfile(tx, id);
+	});
+}
+
+/** Sets name, years and hours (D35). Returns undefined if the profile does not exist. */
+export function setAbout(
+	db: Db,
+	id: string,
+	about: About,
+): Profile | undefined {
+	return db.transaction((tx) => {
+		const { changes } = tx
+			.update(profiles)
+			.set({
+				name: about.name,
+				yearsExperience: about.yearsOfExperience,
+				weeklyHours: about.weeklyHours,
+			})
 			.where(eq(profiles.id, id))
 			.run();
 		return changes === 0 ? undefined : readProfile(tx, id);

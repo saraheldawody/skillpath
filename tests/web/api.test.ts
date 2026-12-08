@@ -63,13 +63,22 @@ describe("createApi (D32)", () => {
 
 		await api.saveSkills("a/b", []);
 		await api.saveGoal(profile.id, { kind: "stack", skillIds: [13] });
+		await api.saveAbout("a/b", {
+			name: "Sam",
+			yearsOfExperience: 2,
+			weeklyHours: 6,
+		});
 		await api.talk("a/b", { message: "Hi" });
 
 		expect(sent.map((s) => `${s.init.method} ${s.url}`)).toEqual([
 			"PUT /profiles/a%2Fb/skills",
 			`PUT /profiles/${profile.id}/goal`,
+			"PUT /profiles/a%2Fb/about",
 			"POST /profiles/a%2Fb/agent",
 		]);
+		expect(sent[2]?.init.body).toBe(
+			JSON.stringify({ name: "Sam", yearsOfExperience: 2, weeklyHours: 6 }),
+		);
 	});
 
 	it("gives the server's message for an error answer, and the answer itself", async () => {

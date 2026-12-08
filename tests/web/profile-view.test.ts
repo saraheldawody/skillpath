@@ -121,16 +121,30 @@ describe("profileFormView", () => {
 		);
 	});
 
-	it("shows name, years and hours as they are, with a New profile button (D32)", () => {
+	it("fills in name, years and hours to change them, with a New profile button (D35)", () => {
 		const view = profileFormView(catalog, profile).text;
 
-		expect(view).toContain(
-			"<strong>Sam &lt;3</strong>: 1 year of experience, 10 hours a week",
-		);
+		expect(fieldsNamed(view, "name")).toEqual([
+			expect.stringContaining('value="Sam &lt;3"'),
+		]);
+		expect(fieldsNamed(view, "years")).toEqual([
+			expect.stringContaining('value="1"'),
+		]);
+		expect(fieldsNamed(view, "hours")).toEqual([
+			expect.stringContaining('value="10"'),
+		]);
 		expect(view).toContain('data-action="new-profile"');
-		expect(fieldsNamed(view, "name")).toEqual([]);
-		expect(fieldsNamed(view, "years")).toEqual([]);
 		expect(view).toContain("Save changes");
+	});
+
+	it("leaves name, years and hours empty for a new user", () => {
+		const view = profileFormView(catalog, undefined).text;
+
+		for (const name of ["name", "years", "hours"]) {
+			expect(fieldsNamed(view, name)).toEqual([
+				expect.stringContaining('value=""'),
+			]);
+		}
 	});
 
 	it("fills in the saved skills and goal", () => {
@@ -207,8 +221,17 @@ describe("profileFormView's layout (D34)", () => {
 		}
 	});
 
-	it("says how to change name, years and hours once they are saved", () => {
-		expect(views.saved).toContain("To change these, start a new profile.");
+	it("puts New profile, and what saving does to the path, under the saved fields (D35)", () => {
+		const card = between(
+			views.saved,
+			"<legend>About you</legend>",
+			"</fieldset>",
+		);
+
+		expect(card).toMatch(
+			/<div class="about-row">[\s\S]*<\/div>\s*<div class="about-actions">\s*<p><small>Saving plans your path again with these hours\.<\/small><\/p>\s*<button type="button" class="quiet" data-action="new-profile">/,
+		);
+		expect(views.new).not.toContain("about-actions");
 	});
 
 	it.each(Object.entries(views))(

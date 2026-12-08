@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Catalog, NamedPath, NamedStep } from "../../src/api/schemas.js";
-import { diffView, gapView, pathView } from "../../src/web/path-view.js";
+import {
+	diffView,
+	gapView,
+	hoursNote,
+	pathView,
+} from "../../src/web/path-view.js";
 
 const catalog: Catalog = {
 	skills: [
@@ -269,5 +274,50 @@ describe("diffView (D26)", () => {
 		expect(same).toContain("Your path has the same steps as before.");
 		expect(same).toContain("Kept done: Linux &lt;2&gt;.");
 		expect(same).not.toContain("<li>");
+	});
+
+	it("starts with the hours line when there is one (D35)", () => {
+		const hours = "10 → 5 hours a week: about 12 weeks instead of 6.";
+		const changed = diffView(
+			{ added: [item("Git")], removed: [], kept: [], keptDone: [] },
+			hours,
+		).text;
+		const same = diffView(
+			{ added: [], removed: [], kept: [item("Docker")], keptDone: [] },
+			hours,
+		).text;
+
+		expect(changed).toMatch(
+			/^<p>10 → 5 hours a week: about 12 weeks instead of 6\.<\/p><ul>/,
+		);
+		expect(same).toMatch(
+			/^<p>10 → 5 hours a week: [^<]*<\/p><p>Your path has the same steps/,
+		);
+		expect(
+			diffView({ added: [], removed: [], kept: [], keptDone: [] }).text,
+		).toMatch(/^<p>Your path has the same steps/);
+	});
+});
+
+describe("hoursNote (D35)", () => {
+	it("gives the hours before and after, and the weeks the path takes now and before", () => {
+		expect(
+			hoursNote({ weeklyHours: 10, weeks: 6 }, { weeklyHours: 5, weeks: 12 }),
+		).toBe("10 → 5 hours a week: about 12 weeks instead of 6.");
+		expect(
+			hoursNote({ weeklyHours: 2, weeks: 3 }, { weeklyHours: 1, weeks: 1 }),
+		).toBe("2 → 1 hour a week: about 1 week instead of 3.");
+	});
+
+	it("says when the weeks stay the same", () => {
+		expect(
+			hoursNote({ weeklyHours: 10, weeks: 6 }, { weeklyHours: 11, weeks: 6 }),
+		).toBe("10 → 11 hours a week: still about 6 weeks.");
+	});
+
+	it("gives nothing when the hours did not change", () => {
+		expect(
+			hoursNote({ weeklyHours: 10, weeks: 6 }, { weeklyHours: 10, weeks: 8 }),
+		).toBeUndefined();
 	});
 });

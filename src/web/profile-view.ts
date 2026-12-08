@@ -184,25 +184,22 @@ ${goalKindPart(
 </fieldset>`;
 }
 
-/** Name, years and hours: typed once, then shown as they are (D32). */
+/** Name, years and hours: empty for a new profile, filled in to change them (D35). */
 function aboutPart(profile: Profile | undefined) {
-	if (profile === undefined) {
-		return html`<fieldset class="card">
-	<legend>About you</legend>
-	<div class="about-row">
-		<label>Name <input name="name" required maxlength="100" autocomplete="given-name"></label>
-		<label>Years of experience <input name="years" type="number" required min="0" max="60" step="1"></label>
-		<label>Hours a week for learning <input name="hours" type="number" required min="1" max="168" step="1"></label>
-	</div>
-</fieldset>`;
-	}
 	return html`<fieldset class="card">
 	<legend>About you</legend>
-	<div class="about-done">
-		<p><strong>${profile.name}</strong>: ${plural(profile.yearsOfExperience, "year", "years")} of experience, ${plural(profile.weeklyHours, "hour", "hours")} a week for learning.<br>
-		<small>To change these, start a new profile.</small></p>
-		<button type="button" class="quiet" data-action="new-profile">New profile</button>
+	<div class="about-row">
+		<label>Name <input name="name" required maxlength="100" autocomplete="given-name" value="${profile?.name ?? ""}"></label>
+		<label>Years of experience <input name="years" type="number" required min="0" max="60" step="1" value="${profile?.yearsOfExperience ?? ""}"></label>
+		<label>Hours a week for learning <input name="hours" type="number" required min="1" max="168" step="1" value="${profile?.weeklyHours ?? ""}"></label>
 	</div>
+	${
+		profile !== undefined &&
+		html`<div class="about-actions">
+		<p><small>Saving plans your path again with these hours.</small></p>
+		<button type="button" class="quiet" data-action="new-profile">New profile</button>
+	</div>`
+	}
 </fieldset>`;
 }
 

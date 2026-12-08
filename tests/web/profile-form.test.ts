@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	aboutFromFields,
 	chatMessageFromFields,
 	gapSkillFromFields,
 	goalFromFields,
@@ -263,6 +264,64 @@ describe("newProfileFromFields", () => {
 			ok: false,
 			message: "goal: pick at least one skill",
 		});
+	});
+});
+
+describe("aboutFromFields (D35)", () => {
+	it("reads name, years and hours, without the spaces around the name", () => {
+		expect(
+			aboutFromFields(
+				form(["name", " Sam B "], ["years", "4"], ["hours", "6"]),
+			),
+		).toEqual({
+			ok: true,
+			value: { name: "Sam B", yearsOfExperience: 4, weeklyHours: 6 },
+		});
+	});
+
+	it.each([
+		{ years: "4", hours: "0", where: "hours a week" },
+		{ years: "4", hours: "169", where: "hours a week" },
+		{ years: "4", hours: "", where: "hours a week" },
+		{ years: "61", hours: "6", where: "years of experience" },
+		{ years: "2.5", hours: "6", where: "years of experience" },
+		{ years: "", hours: "6", where: "years of experience" },
+	])(
+		"refuses $years years and $hours hours, naming $where",
+		({ years, hours, where }) => {
+			const result = aboutFromFields(
+				form(["name", "Sam"], ["years", years], ["hours", hours]),
+			);
+
+			expect(result).toEqual({
+				ok: false,
+				message: expect.stringMatching(new RegExp(`^${where}: `)),
+			});
+		},
+	);
+
+	it("asks for a name", () => {
+		expect(
+			aboutFromFields(form(["name", "  "], ["years", "4"], ["hours", "6"])),
+		).toEqual({ ok: false, message: expect.stringMatching(/^name: /) });
+	});
+
+	it("reads nothing but name, years and hours", () => {
+		const result = aboutFromFields(
+			form(
+				["name", "Sam"],
+				["years", "4"],
+				["hours", "6"],
+				["skill-name", "Linux"],
+				["goal-kind", "role"],
+			),
+		);
+
+		expect(result.ok && Object.keys(result.value)).toEqual([
+			"name",
+			"yearsOfExperience",
+			"weeklyHours",
+		]);
 	});
 });
 

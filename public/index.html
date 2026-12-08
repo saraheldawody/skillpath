@@ -62,8 +62,8 @@
 		/* A kind of goal's fieldset sits inside the goal card: no space of its own below. */
 		fieldset.card fieldset { margin-bottom: 0; }
 		.about-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 1rem; align-items: end; }
-		.about-done { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; justify-content: space-between; }
-		.about-done p, .about-done button { margin: 0; }
+		.about-actions { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; justify-content: space-between; }
+		.about-actions p, .about-actions button { margin: 0; }
 		/* Skill rows: name, level and remove in columns, with titles over them. */
 		.skill-head, .skill-row { display: grid; grid-template-columns: minmax(0, 1fr) 15rem 2.75rem; gap: 0 0.5rem; }
 		.skill-head { margin-bottom: 0.25rem; color: var(--pico-muted-color); font-size: 0.875rem; }
@@ -140,7 +140,7 @@
 		<section id="path" role="tabpanel" aria-labelledby="tab-path" hidden>
 			<article id="diff" aria-labelledby="diff-title" hidden>
 				<h3 id="diff-title">What changed</h3>
-				<p>After your last change to the goal, skills or gap.</p>
+				<p>After your last change to your profile or gap.</p>
 				<div id="diff-body"></div>
 			</article>
 			<div id="path-body"></div>

@@ -6,6 +6,7 @@ import {
 	getProfile,
 	replaceSkills,
 	saveGapChoice,
+	setAbout,
 	setGoal,
 } from "../../src/db/profiles.js";
 import { gapChoices, profileSkills, profiles } from "../../src/db/schema.js";
@@ -173,6 +174,49 @@ describe("setGoal", () => {
 		expect(
 			setGoal(db, missingId, { kind: "role", roleId: "devops" }),
 		).toBeUndefined();
+	});
+});
+
+describe("setAbout (D35)", () => {
+	const about = { name: "Sam B", yearsOfExperience: 4, weeklyHours: 6 };
+
+	it("sets name, years and hours, and keeps the skills, goal and gap choices", () => {
+		const { id } = createProfile(db, sam);
+		saveGapChoice(db, id, { choice: "remove", skillId: 33 });
+
+		const profile = setAbout(db, id, about);
+
+		expect(profile).toEqual({
+			id,
+			...sam,
+			...about,
+			gapChoices: [{ choice: "remove", skillId: 33 }],
+		});
+		expect(getProfile(db, id)).toEqual(profile);
+	});
+
+	it("leaves other profiles alone", () => {
+		const first = createProfile(db, sam);
+		const second = createProfile(db, sam);
+
+		setAbout(db, first.id, about);
+
+		expect(getProfile(db, second.id)).toMatchObject({
+			name: "Sam",
+			yearsOfExperience: 3,
+			weeklyHours: 10,
+		});
+	});
+
+	it("keeps the old values if the table refuses the hours", () => {
+		const { id } = createProfile(db, sam);
+
+		expect(() => setAbout(db, id, { ...about, weeklyHours: 0 })).toThrow();
+		expect(getProfile(db, id)).toMatchObject({ name: "Sam", weeklyHours: 10 });
+	});
+
+	it("returns undefined for an id that does not exist", () => {
+		expect(setAbout(db, missingId, about)).toBeUndefined();
 	});
 });
 

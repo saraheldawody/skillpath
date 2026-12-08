@@ -114,18 +114,41 @@ ${path.meta?.source === "fallback" && html`<p><small>${path.meta.note}</small></
 const names = (items: readonly { skillName: string }[]) =>
 	listNames(items.map((item) => item.skillName));
 
-/** What the last replan changed (D26): added, removed and kept done. */
-export function diffView(diff: ReplanDiff): SafeHtml {
+/** A path's hours a week and how many weeks it takes. */
+export type PathHours = Pick<NamedPath, "weeklyHours" | "weeks">;
+
+/**
+ * A line for What changed when a replan used other hours a week (D35), with
+ * the weeks before and after; undefined when the hours stayed the same.
+ */
+export function hoursNote(
+	before: PathHours,
+	after: PathHours,
+): string | undefined {
+	if (before.weeklyHours === after.weeklyHours) return undefined;
+	const hours = `${before.weeklyHours} → ${plural(after.weeklyHours, "hour", "hours")} a week`;
+	const weeks = plural(after.weeks, "week", "weeks");
+	return before.weeks === after.weeks
+		? `${hours}: still about ${weeks}.`
+		: `${hours}: about ${weeks} instead of ${before.weeks}.`;
+}
+
+/**
+ * What the last replan changed (D26): added, removed and kept done, after
+ * the hours line when the hours a week changed (D35).
+ */
+export function diffView(diff: ReplanDiff, hours?: string): SafeHtml {
 	const removed = diff.removed.map((item) =>
 		item.status === "todo"
 			? item.skillName
 			: `${item.skillName} (was ${item.status})`,
 	);
+	const hoursLine = hours !== undefined && html`<p>${hours}</p>`;
 	if (diff.added.length === 0 && diff.removed.length === 0) {
-		return html`<p>Your path has the same steps as before.</p>
+		return html`${hoursLine}<p>Your path has the same steps as before.</p>
 ${diff.keptDone.length > 0 && html`<p>Kept done: ${names(diff.keptDone)}.</p>`}`;
 	}
-	return html`<ul>
+	return html`${hoursLine}<ul>
 	<li>Added: ${diff.added.length > 0 ? names(diff.added) : "nothing"}</li>
 	<li>Removed: ${removed.length > 0 ? listNames(removed) : "nothing"}</li>
 	<li>Kept done: ${diff.keptDone.length > 0 ? names(diff.keptDone) : "nothing"}</li>

@@ -58,6 +58,13 @@ export const newProfileSchema = z.strictObject({
 	goal: goalSchema,
 });
 
+/** Name, years and hours: what the profile says about the person, changed together (D35). */
+export const aboutSchema = newProfileSchema.pick({
+	name: true,
+	yearsOfExperience: true,
+	weeklyHours: true,
+});
+
 /** A skill the user added to their gap, or removed from it. */
 export const gapChoiceSchema = z.discriminatedUnion("choice", [
 	z.strictObject({
@@ -78,6 +85,7 @@ export const profileSchema = z.strictObject({
 export type ProfileSkill = z.infer<typeof profileSkillSchema>;
 export type Goal = z.infer<typeof goalSchema>;
 export type NewProfile = z.infer<typeof newProfileSchema>;
+export type About = z.infer<typeof aboutSchema>;
 export type GapChoice = z.infer<typeof gapChoiceSchema>;
 export type Profile = z.infer<typeof profileSchema>;
 

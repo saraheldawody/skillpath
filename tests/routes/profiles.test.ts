@@ -45,7 +45,7 @@ function get(id: string) {
 	return app.inject({ method: "GET", url: `/profiles/${id}` });
 }
 
-function put(id: string, part: "skills" | "goal", body?: object) {
+function put(id: string, part: "skills" | "goal" | "about", body?: object) {
 	return app.inject({
 		method: "PUT",
 		url: `/profiles/${id}/${part}`,
@@ -415,6 +415,133 @@ describe("PUT /profiles/:id/skills", () => {
 
 	it("returns 400 for an id that is not a UUID", async () => {
 		expect((await put("abc", "skills", [])).statusCode).toBe(400);
+	});
+});
+
+describe("PUT /profiles/:id/about (D35)", () => {
+	const about = { name: "Sam B", yearsOfExperience: 4, weeklyHours: 6 };
+	const oldAbout = { name: "Sam", yearsOfExperience: 3, weeklyHours: 10 };
+
+	it("sets name, years and hours, and keeps the skills and goal", async () => {
+		const id = await create();
+
+		const res = await put(id, "about", about);
+
+		expect(res.statusCode).toBe(200);
+		expect(res.json()).toEqual({ id, ...newProfile, ...about, gapChoices: [] });
+		expect((await get(id)).json()).toEqual(res.json());
+	});
+
+	it("trims spaces around the name", async () => {
+		const id = await create();
+
+		const res = await put(id, "about", { ...about, name: "  Sam B  " });
+
+		expect(res.json()).toMatchObject({ name: "Sam B" });
+	});
+
+	it("leaves the other profiles alone", async () => {
+		const first = await create();
+		const second = await create();
+
+		await put(first, "about", about);
+
+		expect((await get(second)).json()).toMatchObject(oldAbout);
+	});
+
+	it("leaves the saved path's hours alone until the path is planned again", async () => {
+		const id = await create();
+		const path = (url = "") => `/profiles/${id}/path${url}`;
+		await app.inject({ method: "POST", url: path() });
+
+		await put(id, "about", about);
+		const before = await app.inject({ method: "GET", url: path() });
+		const after = await app.inject({ method: "POST", url: path("/replan") });
+
+		expect(before.json()).toMatchObject({ weeklyHours: 10 });
+		const replanned = after.json<{
+			weeklyHours: number;
+			totalHours: number;
+			weeks: number;
+		}>();
+		expect(replanned.weeklyHours).toBe(6);
+		expect(replanned.weeks).toBe(Math.ceil(replanned.totalHours / 6));
+	});
+
+	it.each<{ label: string; body: object | undefined; message: string }>([
+		{
+			label: "an empty name",
+			body: { ...about, name: "  " },
+			message: "body/name",
+		},
+		{
+			label: "a name of 101 characters",
+			body: { ...about, name: "a".repeat(101) },
+			message: "body/name",
+		},
+		{
+			label: "-1 years",
+			body: { ...about, yearsOfExperience: -1 },
+			message: "body/yearsOfExperience",
+		},
+		{
+			label: "61 years",
+			body: { ...about, yearsOfExperience: 61 },
+			message: "body/yearsOfExperience",
+		},
+		{
+			label: "2.5 years",
+			body: { ...about, yearsOfExperience: 2.5 },
+			message: "body/yearsOfExperience",
+		},
+		{
+			label: "0 hours a week",
+			body: { ...about, weeklyHours: 0 },
+			message: "body/weeklyHours",
+		},
+		{
+			label: "169 hours a week",
+			body: { ...about, weeklyHours: 169 },
+			message: "body/weeklyHours",
+		},
+		{
+			label: "hours as text",
+			body: { ...about, weeklyHours: "6" },
+			message: "body/weeklyHours",
+		},
+		{
+			label: "no hours",
+			body: { name: "Sam B", yearsOfExperience: 4 },
+			message: "body/weeklyHours",
+		},
+		{
+			label: "skills, which have their own route",
+			body: { ...about, skills: [] },
+			message: "body",
+		},
+		{ label: "no body", body: undefined, message: "body/" },
+	])(
+		"returns 400 for $label and keeps the old values",
+		async ({ body, message }) => {
+			const id = await create();
+
+			const res = await put(id, "about", body);
+
+			expect(res.statusCode).toBe(400);
+			expect(messageOf(res).startsWith(message)).toBe(true);
+			expect((await get(id)).json()).toMatchObject(oldAbout);
+		},
+	);
+
+	it("returns 404 for a profile that does not exist", async () => {
+		const res = await put(missingId, "about", about);
+
+		expect(res.statusCode).toBe(404);
+		expect(messageOf(res)).toBe(`profile ${missingId} does not exist`);
+	});
+
+	it("returns 400 for an id that is not a UUID", async () => {
+		expect((await put("abc", "about", about)).statusCode).toBe(400);
 	});
 });
 

@@ -116,6 +116,39 @@ describe("the page's API client against the app (D32)", () => {
 		expect(smaller.map((item) => item.skillName)).not.toContain("Kubernetes");
 	});
 
+	it("changes name, years and hours, and the replan plans with the new hours (D35)", async () => {
+		const profile = value(
+			await api.createProfile({
+				name: "Sam",
+				yearsOfExperience: 2,
+				weeklyHours: 10,
+				skills: [],
+				goal: { kind: "stack", skillIds: [13, 88] },
+			}),
+		);
+		const built = value(await api.buildPath(profile.id));
+
+		const changed = value(
+			await api.saveAbout(profile.id, {
+				name: "Sam B",
+				yearsOfExperience: 3,
+				weeklyHours: 5,
+			}),
+		);
+		const replanned = value(await api.replan(profile.id));
+
+		expect(changed).toEqual({
+			...profile,
+			name: "Sam B",
+			yearsOfExperience: 3,
+			weeklyHours: 5,
+		});
+		expect(built.weeklyHours).toBe(10);
+		expect(replanned.weeklyHours).toBe(5);
+		expect(replanned.weeks).toBe(Math.ceil(replanned.totalHours / 5));
+		expect(replanned.diff).toMatchObject({ added: [], removed: [] });
+	});
+
 	it("gives the server's reason when a gap skill is already met", async () => {
 		const profile = value(
 			await api.createProfile({

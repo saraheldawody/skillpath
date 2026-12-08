@@ -16,8 +16,9 @@ import {
 	historyFor,
 } from "./coach-view.js";
 import { html, type SafeHtml } from "./html.js";
-import { diffView, gapView, pathView } from "./path-view.js";
+import { diffView, gapView, hoursNote, pathView } from "./path-view.js";
 import {
+	aboutFromFields,
 	chatMessageFromFields,
 	gapSkillFromFields,
 	goalFromFields,
@@ -58,8 +59,11 @@ type State = {
 	profile: Profile | undefined;
 	gap: readonly GapItem[] | undefined;
 	path: NamedPath | undefined;
-	/** What the last replan changed; cleared when the path changes otherwise. */
-	diff: ReplanDiff | undefined;
+	/**
+	 * What the last replan changed, with a line when it used other hours a
+	 * week (D35); cleared when the path changes otherwise.
+	 */
+	diff: { steps: ReplanDiff; hours: string | undefined } | undefined;
 	/** The coach chat, kept only in this page (D32). */
 	chat: CoachTurn[];
 	/** True while the coach is answering. */
@@ -162,7 +166,7 @@ function renderPlan(state: State): void {
 	renderPart("path", state.path, pathView);
 	// The "What changed" box, in the Path tab, only after a replan (D26).
 	find("#diff", HTMLElement).hidden = state.diff === undefined;
-	renderPart("diff", state.diff, diffView);
+	renderPart("diff", state.diff, (diff) => diffView(diff.steps, diff.hours));
 	renderCoach(state);
 	renderTabs(state);
 }
@@ -293,7 +297,7 @@ async function loadPlan(
 }
 
 /**
- * After the goal, skills or gap change: the path is built again, keeping the
+ * After the profile or the gap changes: the path is built again, keeping the
  * work done, and the diff box says what changed (D26). Then the gap again.
  */
 async function replan(state: State, id: string): Promise<Problem> {
@@ -301,8 +305,12 @@ async function replan(state: State, id: string): Promise<Problem> {
 	if (!planned.ok) return planned.message;
 	noteAi(state, planned.value.meta);
 	const { diff, ...path } = planned.value;
+	const before = state.path;
 	state.path = path;
-	state.diff = diff;
+	state.diff = {
+		steps: diff,
+		hours: before === undefined ? undefined : hoursNote(before, path),
+	};
 	const gap = await api.gap(id);
 	if (!gap.ok) return gap.message;
 	state.gap = gap.value;
@@ -326,11 +334,17 @@ async function saveProfile(state: State, fields: FormData): Promise<void> {
 		if (problem === undefined) openTab(state, "path");
 		return;
 	}
+	// Every part is checked before anything is sent, and about you is saved
+	// first, so a refused value saves nothing (D35).
+	const about = aboutFromFields(fields);
+	if (!about.ok) return say("profile", about.message);
 	const skills = skillsFromFields(fields, state.catalog);
 	if (!skills.ok) return say("profile", skills.message);
 	const goal = goalFromFields(fields);
 	if (!goal.ok) return say("profile", goal.message);
 	const id = state.profile.id;
+	const savedAbout = await api.saveAbout(id, about.value);
+	if (!savedAbout.ok) return say("profile", savedAbout.message);
 	const savedSkills = await api.saveSkills(id, skills.value);
 	if (!savedSkills.ok) return say("profile", savedSkills.message);
 	const savedGoal = await api.saveGoal(id, goal.value);

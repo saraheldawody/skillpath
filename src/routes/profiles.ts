@@ -5,10 +5,12 @@ import {
 	createProfile,
 	getProfile,
 	replaceSkills,
+	setAbout,
 	setGoal,
 } from "../db/profiles.js";
 import type { Dataset } from "../domain/data.js";
 import {
+	aboutSchema,
 	goalSchema,
 	newProfileSchema,
 	profileSchema,
@@ -94,6 +96,23 @@ export const profileRoutes: FastifyPluginAsyncZod<
 		async (request, reply) => {
 			const { id } = request.params;
 			const profile = replaceSkills(db, id, request.body);
+			return profile ?? reply.code(404).send(notFound(id));
+		},
+	);
+
+	/** Name, years and hours, which the page can change since D35. */
+	app.put(
+		"/profiles/:id/about",
+		{
+			schema: {
+				params: profileParams,
+				body: aboutSchema,
+				response: { 200: profileSchema, 404: notFoundSchema },
+			},
+		},
+		async (request, reply) => {
+			const { id } = request.params;
+			const profile = setAbout(db, id, request.body);
 			return profile ?? reply.code(404).send(notFound(id));
 		},
 	);
