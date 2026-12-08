@@ -7,7 +7,7 @@
 	},
 	"files": {
 		"ignoreUnknown": false,
-		"includes": ["**", "!data", "!drizzle", "!**/*.md"]
+		"includes": ["**", "!data", "!drizzle", "!agent-logs", "!**/*.md"]
 	},
 	"formatter": {
 		"enabled": true,

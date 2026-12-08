@@ -16,7 +16,7 @@
 		"strict": true,
 		"noUncheckedIndexedAccess": true,
 		"verbatimModuleSyntax": true,
-		// Type-checks src and tests without writing files; tsconfig.build.json builds src into dist.
+		// Type-checks src, tests and scripts without writing files; tsconfig.build.json builds src into dist.
 		"noEmit": true,
 		"resolveJsonModule": true,
 		// For nodejs:
@@ -47,7 +47,7 @@
 		"moduleDetection": "force",
 		"skipLibCheck": true
 	},
-	"include": ["src", "tests"],
+	"include": ["src", "tests", "scripts"],
 	// The page's browser code, checked by tsconfig.web.json.
 	"exclude": ["src/web/app.ts"]
 }

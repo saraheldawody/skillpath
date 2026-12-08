@@ -19,7 +19,8 @@
 		"check": "pnpm typecheck && pnpm lint && pnpm test",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "drizzle-kit migrate",
-		"seed": "tsx src/seed.ts"
+		"seed": "tsx src/seed.ts",
+		"scrub-logs": "tsx scripts/scrub-logs.ts"
 	},
 	"devEngines": {
 		"packageManager": {
